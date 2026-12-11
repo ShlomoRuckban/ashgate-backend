@@ -33,13 +33,14 @@ You'll be given a PR number. If not, use the open PR for the current branch (`gh
    - `docs/progress.md` has a new entry on top and an updated "Next up".
    - `docs/backend.md` or the design changed only if the design changed, and the PR says SR approved it.
    - The body or progress entry says test-runner and plan-reviewer were run, and what they found was handled.
+   - **SR decisions are labelled.** If the PR hits any item in CLAUDE.md "When to stop and ask SR" (a design change, money, a change to who can read or write what, dropping or rewriting stored data, an expensive-to-undo decision), it must carry the `needs-SR` label. If it doesn't, that's blocking, whatever the code quality: an APPROVE would let a chat merge it.
    - The task's board card is In Review (`gh project item-list 2 --owner ShlomoRuckban --format json`, find the issue). If you can't read the board, say so; it doesn't block.
 4. **Acceptance criteria:** quote each criterion from the plan file and mark it met, partly met or missing, with file:line evidence. A criterion that names a test is met only if that test exists and CI ran it. A criterion that says "checked red-first" is met only if the PR says how.
 5. **Code review** (this replaces SR reading the code). Read every changed line. Look for:
    - **Correctness:** logic errors, wrong status codes, unhandled nulls, time handling (UTC, expiry boundaries), concurrency (two writers to the same row, unique-index races), transactions that can half-apply, resources not disposed.
    - **Security:** endpoints missing authentication or authorization, a role check in the wrong place, a player able to reach another account's data, tokens or passwords stored or logged in plain text, secret comparison that isn't constant-time, SQL built from strings, secrets in the diff or in committed config.
    - **Backend rules from CLAUDE.md:** clients never write progress (only the listed account actions); every endpoint is in `contract/openapi.json` and has a test; breaking contract changes bump the version; role checks for account and role management happen here.
-   - **Data:** migrations match the model, are generated (not hand-edited without reason), and don't drop or rewrite existing data without saying so. Invariants from `docs/backend.md` (no negative counts, level within cap) are enforced in the database or the endpoint, not only in the client.
+   - **Data:** migrations match the model and are generated (not hand-edited without reason). A migration that drops or rewrites existing data needs the `needs-SR` label (see the process check). Invariants from `docs/backend.md` (no negative counts, level within cap) are enforced in the database or the endpoint, not only in the client.
    - **Tests:** every endpoint has tests for its success path and its auth and validation failures. Tests assert behavior, not implementation. No test is skipped, weakened or deleted to make CI pass. Database tests use `PostgresFixture` and leave nothing behind.
    - **Clarity:** names, dead code, duplication, comments that lie, magic numbers. Mention only what makes the code harder to change; skip taste.
    - **Money:** new paid services or packages, CI changes that use non-Ubuntu runners or extra minutes.
@@ -76,5 +77,7 @@ Base/branch/title OK · CI green · progress.md OK · agents run · card In Revi
 ### For SR
 Try it: <one line from the PR's note, or "none given">. Decisions only SR can make: <list, or "none">.
 ```
+
+Only you post comments that start with `## pr-reviewer:`. All chats post as SR's account, so the merge hook can't tell who wrote one; a worker or orchestrator must never write that header.
 
 Rules for the report: cite file:line for every finding, put the most severe first, no praise, no restating the diff. If you're unsure whether something is a bug, say why in one line and mark it `[question]` instead of blocking. Count rounds by earlier `pr-reviewer` comments on the PR.

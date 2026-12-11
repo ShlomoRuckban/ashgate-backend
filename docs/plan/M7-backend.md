@@ -2,7 +2,7 @@
 
 Goal: accounts, roles, characters and progress live in this service, behind a versioned OpenAPI contract, and only game servers can write progress. Scope: `docs/backend.md`. Game design: `ashgate-game/docs/design.md`, sections Architecture and Leveling (Skills, Runes and Gear and loot for M7.3b and M7.3c).
 
-Same workflow as the game repo (`ashgate-game/docs/plan/README.md`): one task = one chat = one PR into `dev`. In this repo SR merges every PR (`CLAUDE.md`, "Roles").
+Same workflow as the game repo (`ashgate-game/docs/plan/README.md`): one task = one chat = one PR into `dev`. Chats merge task PRs into `dev` on a `pr-reviewer` APPROVE (`CLAUDE.md`, "Merging"); `/run-milestone M7` runs the milestone.
 
 Choices the design didn't settle were answered by SR on the M7.0 PR and are marked "(SR, 2026-12-12)".
 
