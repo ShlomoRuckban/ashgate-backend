@@ -18,7 +18,7 @@ Tasks are tracked as issues on the "Ashgate" GitHub project (https://github.com/
 
 ## Roles
 
-Claude writes all code and opens PRs. SR reviews and merges. Never merge your own PR or push to `main`.
+Claude writes all code and opens PRs. SR reviews and merges. Never merge your own PR or push to `main` or `dev`.
 
 ## Commands
 
@@ -34,6 +34,7 @@ dotnet run --project src/Ashgate.Backend
 - Every endpoint is in the OpenAPI contract and has a test.
 - Role checks happen in the backend for account and role management, and on game servers for in-game commands.
 - Secrets never go in the repo (`appsettings.*.local.json` and `.env` are ignored).
+- Same branch flow as the game repo: task branches `<type>/<task-id>-<short-name>` from `dev`, squash-merged PRs into `dev`, milestone release PRs `dev` → `main` with a tag. Never push to `main` or `dev` directly.
 - Commits authored as `SR`.
 
 ## Agents (.claude/agents)
