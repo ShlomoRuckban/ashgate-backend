@@ -12,7 +12,7 @@ Tasks are tracked as issues on the "Ashgate" GitHub project (https://github.com/
 
 ## Read first
 
-1. `docs/progress.md`, then `docs/backend.md`.
+1. `docs/progress.md`, then `docs/backend.md`, then your task in `docs/plan/`.
 2. The game's design is in the `ashgate-game` repo (`docs/design.md`); if you need it and it isn't cloned next to this repo (`D:\Dev\Ashgate\ashgate-game`), use `gh repo clone ShlomoRuckban/ashgate-game`.
 3. One task = one chat = one PR, the same workflow as the game repo (`ashgate-game/docs/plan/README.md`).
 
