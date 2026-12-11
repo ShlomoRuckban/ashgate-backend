@@ -63,7 +63,10 @@
       "Bash(git push -u origin dev*)",
       "Bash(git push -u origin main*)",
       "Bash(git push origin +*)",
-      "Bash(gh alias set:*)"
+      "Bash(gh alias set:*)",
+      "Bash(git push *refs/heads/dev*)",
+      "Bash(git push *refs/heads/main*)",
+      "mcp__t3-code__pull_request_merge"
     ]
   },
   "hooks": {

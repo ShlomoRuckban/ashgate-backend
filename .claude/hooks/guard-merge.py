@@ -7,8 +7,9 @@ Blocks (exit 2) any merge unless it is exactly `gh pr merge <n> --squash` for a 
 - every CI check finished successfully and the `no-attribution` check is among them,
 - the newest pr-reviewer comment is an APPROVE for the current head commit.
 
-Merges through `gh api`, GraphQL or a raw REST call are always blocked, and so is anything the hook can't
-parse cleanly, including its own errors. Releases into `main` are always SR's. See CLAUDE.md, "Merging".
+Merges through `gh api`, GraphQL or a raw REST call are always blocked, and so is any merge-like command that
+isn't exactly that form, and any error inside the hook. Indirect calls it can't see (a script file, `python -c`,
+an MCP merge tool) are out of its reach; settings.json denies the MCP merge tool. Releases into `main` are always SR's. See CLAUDE.md, "Merging".
 """
 
 import json
