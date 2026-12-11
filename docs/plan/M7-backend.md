@@ -86,8 +86,8 @@ Depends on: M7.1b
 Gate: none
 
 - Characters table: owning account, name, class (`Warrior` only for now), advanced class (stays empty in M7; M7.3b writes it), level (1 to 20), XP (0 or more), currency (0 or more), created time.
-- **An account can have several characters** (SR, 2026-12-12). The maximum comes from configuration, default 12 (SR, 2026-12-12).
-- **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. Same character rules as account names. Names count as the same ignoring case (`Bob` and `bob` clash), and a deleted character's name becomes free again (SR, 2026-12-12).
+- **An account can have several characters** (SR, 2026-12-12). The maximum comes from configuration, default 4 (SR, 2026-12-12).
+- **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. At most 12 characters long (SR, 2026-12-12). Otherwise the same rules as account names. **Open for SR:** the minimum length (proposed 3). Names count as the same ignoring case (`Bob` and `bob` clash), and a deleted character's name becomes free again (SR, 2026-12-12).
 - Player endpoints for the player's own characters only: `GET /characters` lists them, `POST /characters` creates one at level 1 with no progress, `DELETE /characters/{id}` deletes one. `GET /characters/{id}` for the owner. Game servers get read access in M7.5.
 - No progress writes in this task (M7.5).
 
