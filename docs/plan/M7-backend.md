@@ -4,7 +4,7 @@ Goal: accounts, roles, characters and progress live in this service, behind a ve
 
 Same workflow as the game repo (`ashgate-game/docs/plan/README.md`): one task = one chat = one PR into `dev`. In this repo SR merges every PR (`CLAUDE.md`, "Roles").
 
-Items marked **Open for SR** are choices this plan proposes but the design doesn't settle. They are listed in the M7.0 PR for SR's answer.
+Choices the design didn't settle were answered by SR on the M7.0 PR and are marked "(SR, 2026-12-12)".
 
 ## Order
 
@@ -52,7 +52,7 @@ Gate: none
 
 - Accounts table.
 - **Dev login:** `POST /auth/dev-login` with a name. The first login creates the account and later logins reuse it. Enabled only when `Auth:DevLogin:Enabled` is true. The default is false; `appsettings.Development.json` sets it to true. When disabled, the endpoint returns 404.
-- Name rules: 3 to 16 characters, letters, digits and `_`, unique ignoring case. **Open for SR:** the exact limits.
+- Name rules: 3 to 16 characters, letters, digits and `_`, unique ignoring case (SR, 2026-12-12).
 - **Session:** login returns an opaque random token. Only its hash is stored, with an expiry from configuration (default 7 days). `POST /auth/logout` revokes it. `GET /accounts/me` returns the account for a valid session.
 - **Steam login, designed, not wired:** `docs/adr/0002-login.md`. It covers:
   - how a Steam session ticket is checked server-side
@@ -87,7 +87,7 @@ Gate: none
 
 - Characters table: owning account, name, class (`Warrior` only for now), advanced class (stays empty in M7; M7.3b writes it), level (1 to 20), XP (0 or more), currency (0 or more), created time.
 - **An account can have several characters** (SR, 2026-12-12). The maximum comes from configuration, default 4 (SR, 2026-12-12).
-- **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. At most 12 characters long (SR, 2026-12-12). Otherwise the same rules as account names. **Open for SR:** the minimum length (proposed 3). Names count as the same ignoring case (`Bob` and `bob` clash), and a deleted character's name becomes free again (SR, 2026-12-12).
+- **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. 3 to 12 characters long, letters, digits and `_` (SR, 2026-12-12). Names count as the same ignoring case (`Bob` and `bob` clash), and a deleted character's name becomes free again (SR, 2026-12-12).
 - Player endpoints for the player's own characters only: `GET /characters` lists them, `POST /characters` creates one at level 1 with no progress, `DELETE /characters/{id}` deletes one. `GET /characters/{id}` for the owner. Game servers get read access in M7.5.
 - No progress writes in this task (M7.5).
 
