@@ -12,7 +12,7 @@ Tasks are tracked as issues on the "Ashgate" GitHub project (https://github.com/
 
 ## Read first
 
-1. `docs/progress.md`, then `docs/backend.md`.
+1. `docs/progress.md`, then `docs/backend.md`, then your task in `docs/plan/`.
 2. The game's design is in the `ashgate-game` repo (`docs/design.md`); if you need it and it isn't cloned next to this repo (`D:\Dev\Ashgate\ashgate-game`), use `gh repo clone ShlomoRuckban/ashgate-game`.
 3. One task = one chat = one PR, the same workflow as the game repo (`ashgate-game/docs/plan/README.md`).
 
@@ -30,7 +30,7 @@ dotnet run --project src/Ashgate.Backend
 
 ## Rules
 
-- Only game servers write progress; clients never get write endpoints.
+- Only game servers write progress; clients never write progress. The only writes a client may make are account actions: log in, log out, Admin role changes, and creating or deleting its own characters.
 - Every endpoint is in the OpenAPI contract and has a test.
 - Role checks happen in the backend for account and role management, and on game servers for in-game commands.
 - Secrets never go in the repo (`appsettings.*.local.json` and `.env` are ignored).
