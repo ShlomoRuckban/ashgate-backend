@@ -13,6 +13,21 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      # Throwaway database server for the tests; the password only exists inside this CI job.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ASHGATE_TEST_ADMIN_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

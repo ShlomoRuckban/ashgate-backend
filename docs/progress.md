@@ -4,7 +4,18 @@ Newest entry on top.
 
 ## Next up
 
-- M7.1a (database, test setup, contract), once SR has merged the M7.0 PR. See `docs/plan/M7-backend.md`.
+- M7.1b (accounts, dev login, sessions) once M7.1a is merged. See `docs/plan/M7-backend.md`.
+
+## 2026-12-12: M7.1a Database, test setup and the contract
+
+- EF Core 10.0.15 with Npgsql 10.0.4. `AshgateDbContext` has no tables yet; the `Initial` migration only creates EF's history table. Accounts come in M7.1b. `dotnet-ef` is a local tool (`.config/dotnet-tools.json`).
+- The connection string is read when a DbContext is first created. Without one the app still serves `/health` and the contract, and the first database use names the missing setting.
+- Tests: `PostgresFixture` creates `ashgate_test_<guid>` per test class and drops it, also after a failure (checked). A killed run leaves one behind; the cleanup command is in `CLAUDE.md`. All tests use `BackendFactory`, which runs the app in the `Testing` environment (a test checks this), so a developer's local settings file is never loaded. CI adds a `postgres:18` service container.
+- For M7.1b: settings that tests override (for example `Auth:DevLogin:Enabled`) must be read at request or options time, not at the top of `Program.cs` before `Build()`. Test overrides only apply once the host is built.
+- CI installs the newest .NET 10.0.x runtime. If a runtime patch changes the generated OpenAPI text, `ContractTests` fails on an unrelated PR; regenerate the contract then. `/openapi/v1.json` is served in every environment on purpose, because the game reads it.
+- Contract: built-in ASP.NET Core OpenAPI at `/openapi/v1.json`, committed as `contract/openapi.json`. `ContractTests` fails on any difference (checked by renaming `/health`). `UPDATE_CONTRACT=1 dotnet test` rewrites it.
+- Local dev database: role `ashgate`, database `ashgate_dev`, password only in the ignored `appsettings.Development.local.json`. Setup steps are in `CLAUDE.md`, "Database".
+- For M7.1b: the contract's `info.title` is the default `Ashgate.Backend | v1`, and `servers` is `http://localhost/` from the test host. Set a real title if wanted. The game-side client (M7.4) shouldn't rely on `servers`.
 
 ## 2026-12-12: M7.0 M7 plan refined
 
