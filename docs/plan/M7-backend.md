@@ -20,10 +20,9 @@ M7.3b and M7.3c store data the game hasn't built yet (skill tree, skillbar, item
 
 ## Prerequisite: local PostgreSQL
 
-There is no PostgreSQL or Docker on SR's PC yet (checked 2026-12-12). M7.1a needs one.
+PostgreSQL 18 is installed on SR's PC (2026-12-12). Details in `docs/progress.md`.
 
-- Proposed: a native PostgreSQL install on SR's PC (free). Tests run against a real PostgreSQL. CI uses a `postgres` service container on `ubuntu-latest` (free).
-- **Open for SR:** native install, or Docker Desktop (free for personal use) with Testcontainers.
+- Decided (SR, 2026-12-12): a native PostgreSQL install on SR's PC (free). Tests run against a real PostgreSQL. CI uses a `postgres` service container on `ubuntu-latest` (free).
 
 ## Client writes
 
@@ -33,7 +32,7 @@ There is no PostgreSQL or Docker on SR's PC yet (checked 2026-12-12). M7.1a need
 
 ## M7.1a: Database, test setup and the contract
 
-Depends on: none (needs a local PostgreSQL set up by SR first)  
+Depends on: none  
 Gate: none
 
 - EF Core with Npgsql and a first migration. The connection string comes from configuration or an environment variable and is never committed. If it's missing, the app fails with a clear message the first time it needs the database.
@@ -87,8 +86,8 @@ Depends on: M7.1b
 Gate: none
 
 - Characters table: owning account, name, class (`Warrior` only for now), advanced class (stays empty in M7; M7.3b writes it), level (1 to 20), XP (0 or more), currency (0 or more), created time.
-- **An account can have several characters** (SR, 2026-12-12). The maximum comes from configuration. **Open for SR:** the default (proposed 4).
-- **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. Same character rules as account names. **Open for SR:** proposed that names count as the same ignoring case (`Bob` and `bob` clash), and that a deleted character's name becomes free again.
+- **An account can have several characters** (SR, 2026-12-12). The maximum comes from configuration, default 12 (SR, 2026-12-12).
+- **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. Same character rules as account names. Names count as the same ignoring case (`Bob` and `bob` clash), and a deleted character's name becomes free again (SR, 2026-12-12).
 - Player endpoints for the player's own characters only: `GET /characters` lists them, `POST /characters` creates one at level 1 with no progress, `DELETE /characters/{id}` deletes one. `GET /characters/{id}` for the owner. Game servers get read access in M7.5.
 - No progress writes in this task (M7.5).
 
