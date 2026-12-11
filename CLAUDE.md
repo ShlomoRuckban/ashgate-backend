@@ -2,6 +2,14 @@
 
 Backend for the Ashgate game. ASP.NET Core, .NET 10, PostgreSQL from M7.
 
+## Money rule (overrides everything else)
+
+**Never do anything that could cost SR money.** If spending becomes unavoidable, stop and ask SR first, saying what it costs and what the free alternatives are. This includes hosted databases, cloud services, VPS, paid packages or APIs, GitHub Actions minutes beyond the free quota (use `ubuntu-latest` only), and any billing setting. Run PostgreSQL locally (free) unless SR decides otherwise.
+
+## Board
+
+Tasks are tracked as issues on the "Ashgate" GitHub project (https://github.com/users/ShlomoRuckban/projects/2), mirroring the plan. Same card workflow as the game repo (`ashgate-game/docs/plan/README.md`).
+
 ## Read first
 
 1. `docs/progress.md`, then `docs/backend.md`.
