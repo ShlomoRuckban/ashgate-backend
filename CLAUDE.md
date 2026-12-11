@@ -36,6 +36,7 @@ dotnet run --project src/Ashgate.Backend
 - Secrets never go in the repo (`appsettings.*.local.json` and `.env` are ignored).
 - Same branch flow as the game repo: task branches `<type>/<task-id>-<short-name>` from `dev`, squash-merged PRs into `dev`, milestone release PRs `dev` → `main` with a tag. Never push to `main` or `dev` directly.
 - Commits authored as `SR`.
+- No `Co-Authored-By` trailer or other AI attribution in commit messages or PR bodies. The `commit-msg` hook in `.githooks/` refuses such commits; enable it once per clone with `git config core.hooksPath .githooks`. The `Attribution` CI workflow checks every PR's commits and body, including later edits to the body.
 
 ## Agents (.claude/agents)
 
