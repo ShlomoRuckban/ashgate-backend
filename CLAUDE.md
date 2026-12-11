@@ -30,7 +30,7 @@ dotnet run --project src/Ashgate.Backend
 
 ## Rules
 
-- Only game servers write progress; clients never get write endpoints.
+- Only game servers write progress; clients never write progress. The only writes a client may make are account actions: log in, log out, Admin role changes, and creating or deleting its own characters.
 - Every endpoint is in the OpenAPI contract and has a test.
 - Role checks happen in the backend for account and role management, and on game servers for in-game commands.
 - Secrets never go in the repo (`appsettings.*.local.json` and `.env` are ignored).

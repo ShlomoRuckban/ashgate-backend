@@ -11,7 +11,7 @@ The game's design lives in `ashgate-game/docs/design.md`. This file covers only 
 
 ## Rules
 
-- **Only game servers write progress.** Game clients never call write endpoints. Server-to-backend calls authenticate with a server credential; player-facing calls carry the player's session.
+- **Only game servers write progress.** Game clients never write progress. The only writes they make are account actions: log in, log out, Admin role changes, and creating or deleting their own characters. Server-to-backend calls authenticate with a server credential; player-facing calls carry the player's session.
 - Game rules (damage, drop rolls) run on the game servers through `Ashgate.Combat`, not here. The backend stores results and validates basic invariants (no negative counts, items exist, level within cap).
 - Online only: there is no offline save path.
 

@@ -28,7 +28,7 @@ PostgreSQL 18 is installed on SR's PC (2026-12-12). Details in `docs/progress.md
 
 `CLAUDE.md` ("Rules") and `backend.md` say clients never get write endpoints. Logging in, logging out, Admin role changes, and creating or deleting a character are all writes a player's client makes, but none of them writes progress.
 
-- **Open for SR:** narrow the rule to "clients never write progress" and allow those account endpoints. If SR agrees, M7.1b rewords `CLAUDE.md` and `backend.md`. M7.5 enforces the rule with an explicit allowlist.
+- Decided (SR, 2026-12-12): the rule is now "clients never write progress", and those account endpoints are allowed. `CLAUDE.md` and `backend.md` were reworded in M7.0. M7.5 enforces the rule with an explicit allowlist.
 
 ## M7.1a: Database, test setup and the contract
 
