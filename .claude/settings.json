@@ -39,7 +39,16 @@
       "Bash(git push origin docs/*)",
       "Bash(git push origin chore/*)",
       "Bash(git push origin test/*)",
-      "Bash(git push origin refactor/*)"
+      "Bash(git push origin refactor/*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr comment:*)",
+      "Bash(gh issue comment:*)",
+      "Bash(gh label list:*)",
+      "Bash(git worktree:*)",
+      "Bash(git merge origin/dev:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",
@@ -47,8 +56,20 @@
       "Bash(git push origin main:*)",
       "Bash(git push origin dev:*)",
       "Bash(git push origin HEAD:main:*)",
-      "Bash(git push origin HEAD:dev:*)",
-      "Bash(gh pr merge:*)"
+      "Bash(git push origin HEAD:dev:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-merge.py\""
+          }
+        ]
+      }
     ]
   }
 }

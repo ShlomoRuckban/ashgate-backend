@@ -14,11 +14,39 @@ Tasks are tracked as issues on the "Ashgate" GitHub project (https://github.com/
 
 1. `docs/progress.md`, then `docs/backend.md`, then your task in `docs/plan/`.
 2. The game's design is in the `ashgate-game` repo (`docs/design.md`); if you need it and it isn't cloned next to this repo (`D:\Dev\Ashgate\ashgate-game`), use `gh repo clone ShlomoRuckban/ashgate-game`.
-3. One task = one chat = one PR, the same workflow as the game repo (`ashgate-game/docs/plan/README.md`).
+3. One task = one chat = one PR, the same workflow as the game repo (`ashgate-game/docs/plan/README.md`), except that this repo has no `designer` agent and no playtest gates.
 
 ## Roles
 
-Claude writes all code and opens PRs. SR reviews and merges. Never merge your own PR or push to `main` or `dev`.
+- **Claude writes all code**, tests and docs, opens PRs, and merges task PRs into `dev` under the rules in "Merging" below.
+- **The `pr-reviewer` agent does the code review** of every PR and posts its verdict as a PR comment.
+- **SR is involved only at the critical points** listed in "When to stop and ask SR". SR can still read code or merge anything whenever they want.
+- Never push to `main` or `dev` directly.
+
+This is the same hands-off setup as the game repo, adopted here at SR's request (2026-12-12). If it causes trouble, go back to "SR merges every PR" by restoring the `gh pr merge` deny in `.claude/settings.json`.
+
+## Merging
+
+A chat may squash-merge its own task PR into `dev` with `gh pr merge <n> --squash` when all of these hold. The hook `.claude/hooks/guard-merge.py` checks them and blocks the merge otherwise; never work around it.
+- The PR targets `dev`. Releases (`dev` → `main`) and hotfixes into `main` are always merged by SR.
+- CI is green, including `Attribution`.
+- The latest `pr-reviewer` comment is APPROVE for the current head commit.
+- The PR doesn't have the `needs-SR` label.
+- No commit on the PR has a `Co-Authored-By` trailer and the body has no AI attribution line.
+
+After merging, pull `dev` and check that CI on `dev` is green. If `dev` breaks, fixing it comes before any other task.
+
+## When to stop and ask SR
+
+Stop, label the PR (or issue) `needs-SR`, and say why in a comment only when:
+1. The design has to change (`docs/backend.md` or the game's `design.md` would need editing).
+2. Something could cost money (money rule).
+3. A security choice that changes who can read or write what (new roles, a new kind of caller, opening an endpoint to clients).
+4. `pr-reviewer` still requests changes after 3 rounds.
+5. A milestone's release PR is ready.
+6. A decision that would be expensive to undo (for example dropping or rewriting stored data).
+
+Anything else: choose the option you'd recommend, record it in `docs/progress.md`, and keep going. Post non-blocking questions as a comment on the pinned **Decisions for SR** issue in the game repo, one comment per question, phrased so "yes" accepts what you did.
 
 ## Commands
 
@@ -51,10 +79,17 @@ dotnet ef database update --project src/Ashgate.Backend
 - Every endpoint is in the OpenAPI contract and has a test.
 - Role checks happen in the backend for account and role management, and on game servers for in-game commands.
 - Secrets never go in the repo (`appsettings.*.local.json` and `.env` are ignored).
-- Same branch flow as the game repo: task branches `<type>/<task-id>-<short-name>` from `dev`, squash-merged PRs into `dev`, milestone release PRs `dev` → `main` with a tag. Never push to `main` or `dev` directly.
+- Same branch flow as the game repo: task branches `<type>/<task-id>-<short-name>` from `dev`, squash-merged PRs into `dev`, milestone release PRs `dev` → `main` with a tag. Never push to `main` or `dev` directly. To catch up with `dev`, merge `origin/dev` into your branch; never rebase a pushed branch (force-push is denied).
 - Commits authored as `SR`.
 - No `Co-Authored-By` trailer or other AI attribution in commit messages or PR bodies. The `commit-msg` hook in `.githooks/` refuses such commits; enable it once per clone with `git config core.hooksPath .githooks`. The `Attribution` CI workflow checks every PR's commits and body, including later edits to the body.
 
 ## Agents (.claude/agents)
 
-Before opening a PR run `test-runner`, then `plan-reviewer`, and fix what they find.
+Before opening a PR, run them in this order and fix what they find:
+1. `test-runner`: builds, runs all tests, reports failures.
+2. `plan-reviewer`: checks the diff against `docs/backend.md`, the task's acceptance criteria, the ADRs and the game's design.
+
+After opening the PR (and after every push that answers a review):
+3. `pr-reviewer`: reviews the PR on GitHub (diff, body, CI, board card) against the rules here and the acceptance criteria, and posts APPROVE, REQUEST CHANGES or WAITING as a PR comment. On REQUEST CHANGES, fix, push and run it again. Stop after 3 rounds that still request changes and ask SR. On APPROVE, merge under "Merging".
+
+To run a whole milestone from one chat, use the `run-milestone` skill (`/run-milestone M7`).
