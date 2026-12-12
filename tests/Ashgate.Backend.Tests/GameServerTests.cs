@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Ashgate.Backend.Tests;
@@ -156,6 +157,58 @@ public sealed class GameServerTests(PostgresFixture postgres) : IClassFixture<Po
         {
             folder.Delete(recursive: true);
         }
+
+        static string KeyFile(string key) => JsonSerializer.Serialize(new { GameServers = new { Keys = new Dictionary<string, string> { ["1"] = key } } });
+    }
+
+    [Fact]
+    public async Task A_bad_key_config_is_logged_once_per_change_not_on_every_request_and_never_logs_a_key()
+    {
+        var folder = Directory.CreateTempSubdirectory("ashgate-keys-");
+        var file = Path.Combine(folder.FullName, "keys.json");
+        var logs = new ListLoggerProvider();
+        try
+        {
+            await File.WriteAllTextAsync(file, KeyFile(SecondServerKey));
+            await using var started = await StartAsync();
+            await using var factory = started.WithWebHostBuilder(b => b
+                .ConfigureAppConfiguration(c => c.AddJsonFile(file, optional: false, reloadOnChange: true))
+                .ConfigureLogging(l => l.AddProvider(logs)));
+            var client = factory.CreateClient();
+            var character = await NewCharacterAsync(client);
+            Assert.Equal(HttpStatusCode.OK, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
+            Assert.Empty(KeyErrors());
+
+            await File.WriteAllTextAsync(file, KeyFile("short-one"));
+            Assert.Equal(HttpStatusCode.Unauthorized, await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.Unauthorized));
+            var afterFirstBreak = KeyErrors().Length;
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
+            }
+            var afterMoreRequests = KeyErrors().Length;
+
+            await File.WriteAllTextAsync(file, KeyFile(SecondServerKey));
+            Assert.Equal(HttpStatusCode.OK, await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.OK));
+            await File.WriteAllTextAsync(file, KeyFile("short-two"));
+            Assert.Equal(HttpStatusCode.Unauthorized, await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.Unauthorized));
+            var afterSecondBreak = KeyErrors().Length;
+
+            Assert.Equal(1, afterFirstBreak);
+            Assert.Equal(afterFirstBreak, afterMoreRequests);
+            Assert.Equal(2, afterSecondBreak);
+            Assert.All(KeyErrors(), m => Assert.Contains(GameServerOptions.Section, m));
+            Assert.DoesNotContain(logs.Messages, m => m.Contains("short-one") || m.Contains("short-two") || m.Contains(ServerKey) || m.Contains(SecondServerKey));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        string[] KeyErrors() => logs.Entries
+            .Where(e => e.Category == typeof(GameServerAuthenticationHandler).FullName && e.Level == LogLevel.Error)
+            .Select(e => e.Message)
+            .ToArray();
 
         static string KeyFile(string key) => JsonSerializer.Serialize(new { GameServers = new { Keys = new Dictionary<string, string> { ["1"] = key } } });
     }

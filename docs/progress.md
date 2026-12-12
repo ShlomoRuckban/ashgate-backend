@@ -4,7 +4,14 @@ Newest entry on top.
 
 ## Next up
 
-- M7.5 is in review. After it, M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. See `docs/plan/M7-backend.md`.
+- M7.5 is merged. M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
+
+## 2026-12-12: Cleanup: one exact-name enum converter (#19)
+
+- `AccountRole` now uses `ExactNameEnumConverter`, like `CharacterClass`. The case-insensitive `AccountRoleJsonConverter` and the role handler's own exact-name check are gone; the handler reads `RoleChangeRequest` (`[JsonRequired]` role) through `JsonBody.ReadAsync`. API behavior unchanged: a missing, null, numeric, unknown or other-case role is still a 400 problem with a `role` key (the existing role tests pass unchanged).
+- Contract: the only change is `"type": "string"` on the `AccountRole` schema and on the inline role in `RoleChangeRequest`, because the name-list schema step now covers roles and sets the type, as it already did for `CharacterClass`. Keeping the old document would need that step to skip roles.
+- The game-server key handler logged an error on every server-key request while `GameServers` was invalid. It now logs once per options change (`Auth/GameServerKeyErrorLog.cs` counts the options change tokens; `IOptionsMonitor.OnChange` doesn't fire for options that fail validation, checked with a throwaway test). Still never logs a key.
+- Checks run: `dotnet build Ashgate.Backend.sln --no-incremental` (0 warnings), `dotnet test Ashgate.Backend.sln` twice (180 tests), no `ashgate_test_%` databases left; `UPDATE_CONTRACT=1 dotnet test` gave only the diff above. Red-first, each reverted afterwards: the old logging fails `A_bad_key_config_is_logged_once_per_change_not_on_every_request_and_never_logs_a_key` (6 errors instead of 1), and so does logging once ever (1 instead of 2 after a second break); the old case-insensitive converter without the handler check fails the `admin`, `ADMIN` and ` Admin` role cases and `EnumSchemaTests`; dropping `[JsonRequired]` fails the `{}` role case.
 
 ## 2026-12-12: M7.5 Server credential and progress writes
 

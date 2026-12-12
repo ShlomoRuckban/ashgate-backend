@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Ashgate.Backend.Tests;
@@ -44,6 +45,38 @@ public static class StartupAssert
         var error = Record.Exception(() => factory.Services);
         Assert.NotNull(error);
         Assert.True(error is OptionsValidationException or ObjectDisposedException, $"Unexpected startup failure: {error}");
+    }
+}
+
+// Keeps every log entry of the app it's added to, so tests can count them.
+public sealed class ListLoggerProvider : ILoggerProvider
+{
+    private readonly List<(string Category, LogLevel Level, string Message)> _entries = [];
+
+    public (string Category, LogLevel Level, string Message)[] Entries
+    {
+        get { lock (_entries) { return _entries.ToArray(); } }
+    }
+
+    public string[] Messages => Entries.Select(e => e.Message).ToArray();
+
+    public ILogger CreateLogger(string categoryName) => new ListLogger(this, categoryName);
+
+    public void Dispose() { }
+
+    private sealed class ListLogger(ListLoggerProvider provider, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (provider._entries)
+            {
+                provider._entries.Add((category, logLevel, formatter(state, exception)));
+            }
+        }
     }
 }
 
