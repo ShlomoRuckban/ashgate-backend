@@ -52,6 +52,10 @@ public static class AuthEndpoints
 
         var now = clock.GetUtcNow();
         var account = await FindOrCreateAccountAsync(db, request.Name!, now, ct);
+        if (IsBootstrapAdmin(options.Value, account))
+        {
+            account.Role = AccountRole.Admin;
+        }
 
         // Drops this account's dead sessions so the table doesn't grow with every login.
         await db.Sessions
@@ -71,6 +75,10 @@ public static class AuthEndpoints
 
         return TypedResults.Ok(new LoginResponse(token, session.ExpiresAt, AccountResponse.From(account)));
     }
+
+    // Applies on every login, so a listed account that was demoted becomes Admin again when it logs in.
+    private static bool IsBootstrapAdmin(AuthOptions options, Account account) =>
+        (options.BootstrapAdmins ?? []).Any(name => !string.IsNullOrWhiteSpace(name) && AccountNames.Key(name.Trim()) == account.NameKey);
 
     private static async Task<DevLoginRequest?> ReadBodyAsync(HttpRequest http, CancellationToken ct)
     {

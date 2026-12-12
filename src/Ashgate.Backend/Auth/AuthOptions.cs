@@ -8,6 +8,9 @@ public sealed class AuthOptions
     public DevLoginOptions DevLogin { get; set; } = new();
 
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(7);
+
+    // Account names that become Admin when they log in. Only safe with dev login (docs/adr/0002-login.md).
+    public string[] BootstrapAdmins { get; set; } = [];
 }
 
 public sealed class DevLoginOptions

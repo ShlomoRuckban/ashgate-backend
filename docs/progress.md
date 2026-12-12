@@ -4,7 +4,20 @@ Newest entry on top.
 
 ## Next up
 
-- Run `/run-milestone M7` in ashgate-backend: M7.2 and M7.3a in parallel, then M7.5. See `docs/plan/M7-backend.md`.
+- `/run-milestone M7` in ashgate-backend: finish M7.3a, then M7.5. See `docs/plan/M7-backend.md`.
+
+## 2026-12-12: M7.2 Roles
+
+- Every account has a `Role`: `Player`, `Moderator`, `Dev` or `Admin` (migration `Roles`). New accounts, and accounts that existed before the migration, are `Player`. The role is stored as text and sent as its name (`"role":"Admin"`), in `GET /accounts/me` and in the login response.
+- Admin only: `GET /accounts` lists every account with its role, ordered by name ignoring case. `PUT /accounts/{id}/role` with `{"role":"Dev"}` returns the changed account; unknown id 404, a missing, null or unknown role 400. Others get 403, no or a bad token 401. Contract updated.
+- The last Admin can't be demoted (409 problem). The check locks the Admin rows (`SELECT ... FOR UPDATE` in a transaction), so two Admins demoting each other at once still leave one Admin (tested with 20 concurrent rounds, failing first without the lock).
+- The role is read from the database with the session on every request, so a role change applies to the account's live sessions at once.
+- Bootstrap: `Auth:BootstrapAdmins` (an array, e.g. `Auth:BootstrapAdmins:0`) lists names that become Admin when they log in, ignoring case. Missing or empty promotes nobody. It is read at request time through `IOptions<AuthOptions>`. Decision: it applies on every login, so a listed account that was demoted becomes Admin again at its next login; remove the name from the setting to keep it demoted. Only safe with dev login (ADR 0002).
+- Session detection: checked by test whether `RequireAuthorization` with a policy object or a policy lambda puts `IAuthorizeData` on the endpoint. It does, for both, so the handler's detection was already right for them. The check now lives in `AuthPolicies.RequiresSession`, shared by the session handler and `OpenApiSecurity`. Side effect: the contract no longer marks `[AllowAnonymous]` endpoints as needing `Session` (the item left for M7.5 in M7.1b). A fallback policy would carry no `IAuthorizeData`; none is set, and adding one needs that helper changed.
+- For M7.5: Admin endpoints use `AuthPolicies.Admin` (session scheme, role `Admin`). A server-key scheme needs its own policy; `RequiresSession` marks every endpoint with `RequireAuthorization` as needing `Session`.
+- Side finding: EF reads an unknown role string as `Player` (the enum's default). Only a hand-written row could hold one.
+- Checks run: `dotnet build Ashgate.Backend.sln` (0 warnings), `dotnet test Ashgate.Backend.sln` twice (72 tests), no `ashgate_test_%` databases left. Failing first: the Admin tests with session detection that skips policy-object endpoints (19 failed); the race test without `FOR UPDATE`; the last-Admin tests with the check disabled; the bootstrap test with a case-sensitive match; the migration test with the generated empty default.
+- Agent runs: none yet (the orchestrator runs them).
 
 ## 2026-12-12: M7.1b Accounts, dev login and sessions
 
