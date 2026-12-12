@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Ashgate.Backend.Accounts;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
 using Npgsql;
 
 namespace Ashgate.Backend.Auth;
@@ -12,17 +14,35 @@ public static class AuthEndpoints
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/auth").WithTags("Auth");
-        auth.MapPost("/dev-login", DevLogin);
+        // The body is read inside the handler, after the Enabled check, so a disabled dev login is a 404 whatever the body.
+        // Accepts<T>() would make routing answer 415 first, so the contract gets the body from a transformer instead.
+        auth.MapPost("/dev-login", DevLogin).AddOpenApiOperationTransformer(async (operation, context, ct) =>
+        {
+            context.Document!.AddComponent(nameof(DevLoginRequest), await context.GetOrCreateSchemaAsync(typeof(DevLoginRequest), null, ct));
+            operation.RequestBody = new OpenApiRequestBody
+            {
+                Required = true,
+                Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/json"] = new() { Schema = new OpenApiSchemaReference(nameof(DevLoginRequest), context.Document) },
+                },
+            };
+        });
         auth.MapPost("/logout", Logout).RequireAuthorization().Produces(StatusCodes.Status401Unauthorized);
     }
 
     // Name-only login for development. The first login creates the account; later logins reuse it.
     private static async Task<Results<Ok<LoginResponse>, ValidationProblem, NotFound>> DevLogin(
-        DevLoginRequest request, IOptions<AuthOptions> options, AshgateDbContext db, TimeProvider clock, CancellationToken ct)
+        HttpRequest http, IOptions<AuthOptions> options, AshgateDbContext db, TimeProvider clock, CancellationToken ct)
     {
         if (!options.Value.DevLogin.Enabled)
         {
             return TypedResults.NotFound();
+        }
+        var request = await ReadBodyAsync(http, ct);
+        if (request is null)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["body"] = ["Expected a JSON object like {\"name\": \"...\"}."] });
         }
         var error = AccountNames.Validate(request.Name);
         if (error is not null)
@@ -50,6 +70,22 @@ public static class AuthEndpoints
         await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(new LoginResponse(token, session.ExpiresAt, AccountResponse.From(account)));
+    }
+
+    private static async Task<DevLoginRequest?> ReadBodyAsync(HttpRequest http, CancellationToken ct)
+    {
+        if (!http.HasJsonContentType())
+        {
+            return null;
+        }
+        try
+        {
+            return await http.ReadFromJsonAsync<DevLoginRequest>(ct);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static async Task<Account> FindOrCreateAccountAsync(AshgateDbContext db, string name, DateTimeOffset now, CancellationToken ct)

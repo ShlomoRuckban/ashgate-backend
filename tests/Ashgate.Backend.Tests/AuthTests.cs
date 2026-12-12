@@ -75,6 +75,30 @@ public sealed class AuthTests(PostgresFixture postgres) : IClassFixture<Postgres
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("{not json", "application/json")]
+    [InlineData("", "application/json")]
+    [InlineData("name=Valid_Name", "text/plain")]
+    public async Task Disabled_dev_login_returns_404_even_for_a_bad_body(string body, string contentType)
+    {
+        await using var factory = await StartAsync(new Dictionary<string, string?>());
+        var response = await factory.CreateClient().PostAsync("/auth/dev-login", new StringContent(body, null, contentType));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("{not json", "application/json")]
+    [InlineData("", "application/json")]
+    [InlineData("[1,2]", "application/json")]
+    [InlineData("{\"name\":42}", "application/json")]
+    [InlineData("name=Valid_Name", "text/plain")]
+    public async Task Enabled_dev_login_returns_400_for_a_bad_body(string body, string contentType)
+    {
+        await using var factory = await StartAsync(DevLoginOn);
+        var response = await factory.CreateClient().PostAsync("/auth/dev-login", new StringContent(body, null, contentType));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task Accounts_me_returns_the_account_for_a_valid_session()
     {
