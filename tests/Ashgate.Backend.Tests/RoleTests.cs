@@ -45,6 +45,14 @@ public sealed class RoleTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Fact]
+    public void Role_json_refuses_numbers()
+    {
+        Assert.Equal("\"Admin\"", JsonSerializer.Serialize(AccountRole.Admin));
+        Assert.Equal(AccountRole.Dev, JsonSerializer.Deserialize<AccountRole>("\"Dev\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AccountRole>("3"));
+    }
+
+    [Fact]
     public async Task Bootstrap_admins_become_Admin_when_they_log_in_ignoring_case()
     {
         var settings = new Dictionary<string, string?>(DevLoginOn)
@@ -106,9 +114,10 @@ public sealed class RoleTests(PostgresFixture postgres) : IClassFixture<Postgres
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var accounts = await response.Content.ReadFromJsonAsync<AccountResponse[]>();
+        Assert.NotNull(accounts);
         Assert.Equal(
             [("bPlayer", AccountRole.Player), ("Cmod", AccountRole.Moderator), ("TheAdmin", AccountRole.Admin)],
-            accounts!.Select(a => (a.Name, a.Role)).ToArray());
+            accounts.Select(a => (a.Name, a.Role)).ToArray());
         Assert.Equal(player.Account.Id, accounts[0].Id);
     }
 
@@ -214,12 +223,22 @@ public sealed class RoleTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Theory]
-    [InlineData("{\"role\":\"Superuser\"}")]
-    [InlineData("{\"role\":null}")]
-    [InlineData("{}")]
-    [InlineData("{\"role\":99}")]
-    [InlineData("{\"role\":")]
-    public async Task An_invalid_role_change_returns_400_and_changes_nothing(string body)
+    [InlineData("{\"role\":\"Superuser\"}", "application/json")]
+    [InlineData("{\"role\":\"admin\"}", "application/json")]
+    [InlineData("{\"role\":\"ADMIN\"}", "application/json")]
+    [InlineData("{\"role\":\" Admin\"}", "application/json")]
+    [InlineData("{\"role\":\"\"}", "application/json")]
+    [InlineData("{\"role\":3}", "application/json")]
+    [InlineData("{\"role\":99}", "application/json")]
+    [InlineData("{\"role\":true}", "application/json")]
+    [InlineData("{\"role\":null}", "application/json")]
+    [InlineData("{}", "application/json")]
+    [InlineData("null", "application/json")]
+    [InlineData("[\"Admin\"]", "application/json")]
+    [InlineData("{\"role\":", "application/json")]
+    [InlineData("", "application/json")]
+    [InlineData("role=Admin", "text/plain")]
+    public async Task An_invalid_role_change_returns_a_400_problem_and_changes_nothing(string body, string contentType)
     {
         await using var factory = await StartAsync(AdminSettings("TheAdmin"));
         var client = factory.CreateClient();
@@ -228,12 +247,15 @@ public sealed class RoleTests(PostgresFixture postgres) : IClassFixture<Postgres
 
         var request = new HttpRequestMessage(HttpMethod.Put, $"/accounts/{target.Account.Id}/role")
         {
-            Content = new StringContent(body, null, "application/json"),
+            Content = new StringContent(body, null, contentType),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin.Token);
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("role", out _));
         Assert.Equal(AccountRole.Player, await RoleInDatabaseAsync(factory, target.Account.Id));
     }
 

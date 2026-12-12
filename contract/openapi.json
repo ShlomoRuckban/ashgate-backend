@@ -402,13 +402,11 @@
         "type": "object",
         "properties": {
           "role": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AccountRole"
-              }
+            "enum": [
+              "Player",
+              "Moderator",
+              "Dev",
+              "Admin"
             ]
           }
         }
