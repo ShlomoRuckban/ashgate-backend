@@ -1,9 +1,10 @@
 using System.Text.Json.Serialization;
 using Ashgate.Backend.Accounts;
+using Ashgate.Backend.Json;
 
 namespace Ashgate.Backend.Characters;
 
-[JsonConverter(typeof(JsonStringEnumConverter<CharacterClass>))]
+[JsonConverter(typeof(ExactNameEnumConverter<CharacterClass>))]
 public enum CharacterClass
 {
     Warrior,

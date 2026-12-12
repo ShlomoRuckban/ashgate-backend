@@ -100,6 +100,7 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
         var fifth = await SendAsync(client, "POST", "/characters", token, NewName());
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, fifth.StatusCode);
+        Assert.Equal("application/problem+json", fifth.Content.Headers.ContentType?.MediaType);
         var listed = await (await SendAsync(client, "GET", "/characters", token)).Content.ReadFromJsonAsync<CharacterResponse[]>();
         Assert.Equal(created.Select(c => c.Id).Order(), listed!.Select(c => c.Id).Order());
     }
@@ -139,7 +140,9 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
         var name = NewName();
         await CreateAsync(client, owner, name);
 
-        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(client, "POST", "/characters", owner, name)).StatusCode);
+        var sameAccount = await SendAsync(client, "POST", "/characters", owner, name);
+        Assert.Equal(HttpStatusCode.Conflict, sameAccount.StatusCode);
+        Assert.Equal("application/problem+json", sameAccount.Content.Headers.ContentType?.MediaType);
         Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(client, "POST", "/characters", other, name)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(client, "POST", "/characters", other, name.ToUpperInvariant())).StatusCode);
         Assert.Empty((await (await SendAsync(client, "GET", "/characters", other)).Content.ReadFromJsonAsync<CharacterResponse[]>())!);
@@ -234,6 +237,11 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
     [InlineData("{\"name\":\"NAME\"}")]
     [InlineData("{\"name\":\"NAME\",\"class\":null}")]
     [InlineData("{\"name\":\"NAME\",\"class\":7}")]
+    [InlineData("{\"name\":\"NAME\",\"class\":0}")]
+    [InlineData("{\"name\":\"NAME\",\"class\":\"0\"}")]
+    [InlineData("{\"name\":\"NAME\",\"class\":\"warrior\"}")]
+    [InlineData("{\"name\":\"NAME\",\"class\":\"WARRIOR\"}")]
+    [InlineData("{\"name\":\"NAME\",\"class\":\" Warrior\"}")]
     [InlineData("{\"name\":\"NAME\",\"class\":\"Mage\"}")]
     [InlineData("{not json")]
     [InlineData("")]
@@ -251,6 +259,28 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task A_wrong_class_case_names_the_class_field_and_a_non_json_body_returns_415()
+    {
+        await using var factory = await StartAsync();
+        var client = factory.CreateClient();
+        var token = await LoginAsync(client);
+
+        var wrongCase = new HttpRequestMessage(HttpMethod.Post, "/characters")
+        {
+            Content = new StringContent($"{{\"name\":\"{NewName()}\",\"class\":\"warrior\"}}", null, "application/json"),
+        };
+        wrongCase.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var wrongCaseResponse = await client.SendAsync(wrongCase);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongCaseResponse.StatusCode);
+        Assert.Contains("\"class\"", await wrongCaseResponse.Content.ReadAsStringAsync());
+
+        var text = new HttpRequestMessage(HttpMethod.Post, "/characters") { Content = new StringContent("name=abc", null, "text/plain") };
+        text.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await client.SendAsync(text)).StatusCode);
     }
 
     [Fact]
@@ -392,7 +422,7 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (method == "POST")
         {
-            request.Content = JsonContent.Create(new CreateCharacterRequest(name, CharacterClass.Warrior));
+            request.Content = JsonContent.Create(new CreateCharacterRequest(name!, CharacterClass.Warrior));
         }
         return client.SendAsync(request);
     }

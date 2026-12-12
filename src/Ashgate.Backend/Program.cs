@@ -2,6 +2,7 @@ using Ashgate.Backend.Accounts;
 using Ashgate.Backend.Auth;
 using Ashgate.Backend.Characters;
 using Ashgate.Backend.Data;
+using Ashgate.Backend.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -9,7 +10,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.local.json", optional: true, reloadOnChange: true);
 
-builder.Services.AddOpenApi(options => options.AddSessionSecurity());
+builder.Services.AddOpenApi(options =>
+{
+    options.AddSessionSecurity();
+    options.AddEnumNameSchemas();
+});
 // The connection string is read when a DbContext is first created, so the app and the OpenAPI document work without a database.
 builder.Services.AddDbContext<AshgateDbContext>((services, options) =>
     options.UseNpgsql(Database.GetConnectionString(services.GetRequiredService<IConfiguration>())));
