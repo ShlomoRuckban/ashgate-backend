@@ -123,11 +123,10 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
     [Fact]
     public async Task A_non_positive_character_limit_stops_the_app_at_startup()
     {
-        var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?> { ["Characters:MaxPerAccount"] = "0" });
+        await using var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?> { ["Characters:MaxPerAccount"] = "0" });
         var error = Record.Exception(() => factory.Services);
         Assert.IsType<OptionsValidationException>(error);
         Assert.Contains("Characters:MaxPerAccount", error.Message);
-        await factory.DisposeAsync();
     }
 
     [Fact]

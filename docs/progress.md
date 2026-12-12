@@ -4,7 +4,7 @@ Newest entry on top.
 
 ## Next up
 
-- Run `/run-milestone M7` in ashgate-backend: M7.2 and M7.3a in parallel, then M7.5. See `docs/plan/M7-backend.md`.
+- M7.2 (PR #17) and M7.3a (PR #16) are in review, then M7.5. See `docs/plan/M7-backend.md`.
 
 ## 2026-12-12: M7.3a Characters
 
@@ -18,6 +18,7 @@ Newest entry on top.
 - Checks run: `dotnet build` and `dotnet test` (81 tests, 3 runs green, no leftover test databases). Red-first: removing `FOR UPDATE` fails the parallel-limit test; removing `RequireAuthorization()` fails the 401 and session tests; removing the unique-violation catch fails both 409 tests. `UPDATE_CONTRACT=1 dotnet test` regenerated the contract, and a plain run then matched it.
 - Errors: every 400, 409 and 422 from `POST /characters` is `application/problem+json` (`TypedResults.Problem` with `ProducesProblem` in the contract). The create path's 401 for a missing account uses `TypedResults.Challenge()`, so it carries `WWW-Authenticate: Bearer` like the handler's 401s. That path can't be reached today (deleting an account cascades its sessions), so it has no test.
 - Agent runs: test-runner passed (81 tests, no leftover test databases). plan-reviewer approved with contract points: the class converter took numbers and any case, 409 and 422 were `application/json`, the request fields showed as nullable, and that 401 lacked `WWW-Authenticate`. All four were fixed, plus the empty binding 400 found while fixing the second. Red-first: the number, `"0"`, wrong-case and leading-space class tests, the two 409/422 problem+json checks and the bad-body problem+json check all failed before the fix; switching back to `JsonStringEnumConverter` fails 7 tests and removing `[JsonRequired]` from `Class` fails the missing-class test. 87 tests then passed, 2 runs, no leftover test databases, and the regenerated contract matched a plain run.
+- pr-reviewer round 1 requested changes: a try-it note in the PR body, this file's "Next up", the enum schema step touching every enum (now only enums that use `ExactNameEnumConverter`, so M7.2's `AccountRole` keeps its own schema; `EnumSchemaTests` fails under the old every-enum rule), and `await using` for the startup test's factory. All fixed. The try-it steps were run against a local app on a throwaway database (dropped afterwards). 88 tests passed, 2 runs, no leftover test databases.
 
 ## 2026-12-12: M7.1b Accounts, dev login and sessions
 

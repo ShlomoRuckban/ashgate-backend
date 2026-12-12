@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
@@ -33,16 +34,22 @@ public sealed class ExactNameEnumConverter<T> : JsonConverter<T> where T : struc
 
 public static class EnumSchemas
 {
-    // The contract lists an enum's names as a string enum, since a custom converter carries no schema of its own.
+    // Enums read with ExactNameEnumConverter go in the contract as a string enum of their names, since the converter
+    // carries no schema of its own. Other enums keep the schema their own converter gives.
     public static void AddEnumNameSchemas(this OpenApiOptions options) =>
         options.AddSchemaTransformer((schema, context, _) =>
         {
             var type = context.JsonTypeInfo.Type;
-            if (type.IsEnum && schema is OpenApiSchema concrete)
+            if (UsesExactNames(type) && schema is OpenApiSchema concrete)
             {
                 concrete.Type = JsonSchemaType.String;
                 concrete.Enum = Enum.GetNames(type).Select(n => (JsonNode)JsonValue.Create(n)).ToList();
             }
             return Task.CompletedTask;
         });
+
+    public static bool UsesExactNames(Type type) =>
+        type.IsEnum
+        && type.GetCustomAttribute<JsonConverterAttribute>()?.ConverterType is { IsGenericType: true } converter
+        && converter.GetGenericTypeDefinition() == typeof(ExactNameEnumConverter<>);
 }
