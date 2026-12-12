@@ -54,6 +54,63 @@ namespace Ashgate.Backend.Data.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("Ashgate.Backend.Data.Character", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdvancedClass")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Class")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Currency")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<long>("Xp")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique();
+
+                    b.ToTable("Characters", t =>
+                        {
+                            t.HasCheckConstraint("CK_Characters_Currency", "\"Currency\" >= 0");
+
+                            t.HasCheckConstraint("CK_Characters_Level", "\"Level\" BETWEEN 1 AND 20");
+
+                            t.HasCheckConstraint("CK_Characters_Xp", "\"Xp\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Ashgate.Backend.Data.Session", b =>
                 {
                     b.Property<Guid>("Id")
@@ -84,6 +141,17 @@ namespace Ashgate.Backend.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Sessions");
+                });
+
+            modelBuilder.Entity("Ashgate.Backend.Data.Character", b =>
+                {
+                    b.HasOne("Ashgate.Backend.Data.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
                 });
 
             modelBuilder.Entity("Ashgate.Backend.Data.Session", b =>

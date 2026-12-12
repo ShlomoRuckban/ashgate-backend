@@ -1,6 +1,8 @@
 using Ashgate.Backend.Accounts;
 using Ashgate.Backend.Auth;
+using Ashgate.Backend.Characters;
 using Ashgate.Backend.Data;
+using Ashgate.Backend.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -8,7 +10,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.local.json", optional: true, reloadOnChange: true);
 
-builder.Services.AddOpenApi(options => options.AddSessionSecurity());
+builder.Services.AddOpenApi(options =>
+{
+    options.AddSessionSecurity();
+    options.AddEnumNameSchemas();
+});
 // The connection string is read when a DbContext is first created, so the app and the OpenAPI document work without a database.
 builder.Services.AddDbContext<AshgateDbContext>((services, options) =>
     options.UseNpgsql(Database.GetConnectionString(services.GetRequiredService<IConfiguration>())));
@@ -17,6 +23,10 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddOptions<AuthOptions>()
     .BindConfiguration(AuthOptions.Section)
     .Validate(o => o.SessionLifetime > TimeSpan.Zero, $"{AuthOptions.Section}:SessionLifetime must be positive.")
+    .ValidateOnStart();
+builder.Services.AddOptions<CharacterOptions>()
+    .BindConfiguration(CharacterOptions.Section)
+    .Validate(o => o.MaxPerAccount > 0, $"{CharacterOptions.Section}:MaxPerAccount must be positive.")
     .ValidateOnStart();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
@@ -33,6 +43,7 @@ app.MapOpenApi();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok", "ashgate-backend")));
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
+app.MapCharacterEndpoints();
 
 app.Run();
 
