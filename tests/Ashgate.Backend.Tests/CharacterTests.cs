@@ -124,8 +124,7 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task A_non_positive_character_limit_stops_the_app_at_startup()
     {
         await using var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?> { ["Characters:MaxPerAccount"] = "0" });
-        // Only "it throws": a failed start can surface as OptionsValidationException or, depending on timing, ObjectDisposedException.
-        Assert.ThrowsAny<Exception>(() => factory.Services);
+        StartupAssert.Fails(factory);
     }
 
     [Theory]

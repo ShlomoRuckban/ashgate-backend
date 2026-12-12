@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Ashgate.Backend.Tests;
 
@@ -31,6 +32,18 @@ public sealed class BackendFactory(
         {
             builder.ConfigureTestServices(services => services.AddSingleton(clock));
         }
+    }
+}
+
+public static class StartupAssert
+{
+    // A failed ValidateOnStart surfaces as OptionsValidationException or, when the app's own Run() disposes the host first,
+    // ObjectDisposedException, depending on timing. Anything else is a real crash and fails the test.
+    public static void Fails(BackendFactory factory)
+    {
+        var error = Record.Exception(() => factory.Services);
+        Assert.NotNull(error);
+        Assert.True(error is OptionsValidationException or ObjectDisposedException, $"Unexpected startup failure: {error}");
     }
 }
 
