@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Ashgate.Backend.Data.Migrations
 {
     [DbContext(typeof(AshgateDbContext))]
-    [Migration("20261212004600_Characters")]
+    [Migration("20261212010623_Characters")]
     partial class Characters
     {
         /// <inheritdoc />
@@ -40,6 +40,11 @@ namespace Ashgate.Backend.Data.Migrations
                         .HasColumnType("character varying(16)");
 
                     b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");

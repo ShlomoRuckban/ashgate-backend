@@ -19,6 +19,7 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
             account.Property(a => a.Name).HasMaxLength(AccountNames.MaxLength);
             account.Property(a => a.NameKey).HasMaxLength(AccountNames.MaxLength);
             account.HasIndex(a => a.NameKey).IsUnique();
+            account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16);
         });
 
         modelBuilder.Entity<Session>(session =>

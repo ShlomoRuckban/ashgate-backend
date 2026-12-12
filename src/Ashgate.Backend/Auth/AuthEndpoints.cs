@@ -1,10 +1,8 @@
-using System.Text.Json;
 using Ashgate.Backend.Accounts;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Microsoft.OpenApi;
 using Npgsql;
 
 namespace Ashgate.Backend.Auth;
@@ -15,19 +13,7 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/auth").WithTags("Auth");
         // The body is read inside the handler, after the Enabled check, so a disabled dev login is a 404 whatever the body.
-        // Accepts<T>() would make routing answer 415 first, so the contract gets the body from a transformer instead.
-        auth.MapPost("/dev-login", DevLogin).AddOpenApiOperationTransformer(async (operation, context, ct) =>
-        {
-            context.Document!.AddComponent(nameof(DevLoginRequest), await context.GetOrCreateSchemaAsync(typeof(DevLoginRequest), null, ct));
-            operation.RequestBody = new OpenApiRequestBody
-            {
-                Required = true,
-                Content = new Dictionary<string, OpenApiMediaType>
-                {
-                    ["application/json"] = new() { Schema = new OpenApiSchemaReference(nameof(DevLoginRequest), context.Document) },
-                },
-            };
-        });
+        auth.MapPost("/dev-login", DevLogin).WithJsonBody<DevLoginRequest>();
         auth.MapPost("/logout", Logout).RequireAuthorization().Produces(StatusCodes.Status401Unauthorized);
     }
 
@@ -39,7 +25,7 @@ public static class AuthEndpoints
         {
             return TypedResults.NotFound();
         }
-        var request = await ReadBodyAsync(http, ct);
+        var request = await JsonBody.ReadAsync<DevLoginRequest>(http, ct);
         if (request is null)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["body"] = ["Expected a JSON object like {\"name\": \"...\"}."] });
@@ -52,6 +38,10 @@ public static class AuthEndpoints
 
         var now = clock.GetUtcNow();
         var account = await FindOrCreateAccountAsync(db, request.Name!, now, ct);
+        if (IsBootstrapAdmin(options.Value, account))
+        {
+            account.Role = AccountRole.Admin;
+        }
 
         // Drops this account's dead sessions so the table doesn't grow with every login.
         await db.Sessions
@@ -72,26 +62,9 @@ public static class AuthEndpoints
         return TypedResults.Ok(new LoginResponse(token, session.ExpiresAt, AccountResponse.From(account)));
     }
 
-    private static async Task<DevLoginRequest?> ReadBodyAsync(HttpRequest http, CancellationToken ct)
-    {
-        if (!http.HasJsonContentType())
-        {
-            return null;
-        }
-        try
-        {
-            return await http.ReadFromJsonAsync<DevLoginRequest>(ct);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        catch (InvalidOperationException e) when (e.InnerException is ArgumentException)
-        {
-            // An unknown charset in the Content-Type.
-            return null;
-        }
-    }
+    // Applies on every login, so a listed account that was demoted becomes Admin again when it logs in.
+    private static bool IsBootstrapAdmin(AuthOptions options, Account account) =>
+        (options.BootstrapAdmins ?? []).Any(name => !string.IsNullOrWhiteSpace(name) && AccountNames.Key(name.Trim()) == account.NameKey);
 
     private static async Task<Account> FindOrCreateAccountAsync(AshgateDbContext db, string name, DateTimeOffset now, CancellationToken ct)
     {

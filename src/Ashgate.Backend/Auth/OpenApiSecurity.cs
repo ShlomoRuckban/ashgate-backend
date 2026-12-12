@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -24,7 +23,7 @@ public static class OpenApiSecurity
 
         options.AddOperationTransformer((operation, context, _) =>
         {
-            if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAuthorizeData>().Any())
+            if (AuthPolicies.RequiresSession(new EndpointMetadataCollection(context.Description.ActionDescriptor.EndpointMetadata)))
             {
                 operation.Security ??= [];
                 operation.Security.Add(new OpenApiSecurityRequirement

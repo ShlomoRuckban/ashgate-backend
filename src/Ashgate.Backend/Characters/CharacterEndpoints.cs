@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ashgate.Backend.Auth;
 using Ashgate.Backend.Data;
@@ -19,10 +18,8 @@ public static class CharacterEndpoints
     {
         var characters = app.MapGroup("/characters").WithTags("Characters").RequireAuthorization();
         characters.MapGet("/", List).Produces(StatusCodes.Status401Unauthorized);
-        // The handler reads the body itself so a bad JSON body gets a problem+json 400; binding answers with an empty 400.
-        // Accepts<T>() puts the body in the contract; a non-JSON Content-Type gets 415 from routing.
         characters.MapPost("/", Create)
-            .Accepts<CreateCharacterRequest>("application/json")
+            .WithJsonBody<CreateCharacterRequest>()
             .Produces(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -44,10 +41,13 @@ public static class CharacterEndpoints
     private static async Task<Results<Created<CharacterResponse>, ValidationProblem, ProblemHttpResult, ChallengeHttpResult>> Create(
         HttpContext http, AshgateDbContext db, IOptions<CharacterOptions> options, TimeProvider clock, CancellationToken ct)
     {
-        var (request, bodyErrors) = await ReadBodyAsync(http.Request, ct);
+        var request = await JsonBody.ReadAsync<CreateCharacterRequest>(http.Request, ct);
         if (request is null)
         {
-            return TypedResults.ValidationProblem(bodyErrors!);
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["body"] = [$"Expected a JSON object with \"name\" and \"class\", class one of (exact case): {string.Join(", ", Enum.GetNames<CharacterClass>())}."],
+            });
         }
         // The class needs no check here: the converter only reads the exact names the contract lists.
         var nameError = CharacterNames.Validate(request.Name);
@@ -102,33 +102,6 @@ public static class CharacterEndpoints
         }
 
         return TypedResults.Created($"/characters/{character.Id}", CharacterResponse.From(character));
-    }
-
-    private static async Task<(CreateCharacterRequest?, Dictionary<string, string[]>?)> ReadBodyAsync(HttpRequest http, CancellationToken ct)
-    {
-        var expected = $"Expected a JSON object with \"name\" and \"class\" (one of: {string.Join(", ", Enum.GetNames<CharacterClass>())}).";
-        if (!http.HasJsonContentType())
-        {
-            return (null, new() { ["body"] = [expected] });
-        }
-        try
-        {
-            var request = await http.ReadFromJsonAsync<CreateCharacterRequest>(ct);
-            return request is null ? (null, new() { ["body"] = [expected] }) : (request, null);
-        }
-        catch (JsonException e) when (e.Path == "$.class")
-        {
-            return (null, new() { ["class"] = [$"Class must be one of: {string.Join(", ", Enum.GetNames<CharacterClass>())} (exact case)."] });
-        }
-        catch (JsonException)
-        {
-            return (null, new() { ["body"] = [expected] });
-        }
-        catch (InvalidOperationException e) when (e.InnerException is ArgumentException)
-        {
-            // An unknown charset in the Content-Type.
-            return (null, new() { ["body"] = [expected] });
-        }
     }
 
     private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset time) =>

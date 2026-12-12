@@ -2,7 +2,6 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -23,8 +22,7 @@ public sealed class SessionAuthenticationHandler(
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         // Anonymous endpoints such as /health never look up a session, so a stray token can't make them need the database.
-        var metadata = Context.GetEndpoint()?.Metadata;
-        if (metadata?.GetMetadata<IAuthorizeData>() is null || metadata.GetMetadata<IAllowAnonymous>() is not null)
+        if (!AuthPolicies.RequiresSession(Context.GetEndpoint()?.Metadata))
         {
             return AuthenticateResult.NoResult();
         }
@@ -38,23 +36,25 @@ public sealed class SessionAuthenticationHandler(
             return AuthenticateResult.Fail("Malformed session token.");
         }
 
-        // Resolved here, not in the constructor, so requests without a token never need a connection string.
+        // Resolved here, not in the constructor, so requests without a token, or to endpoints that need no login, never need a connection string.
         var db = Context.RequestServices.GetRequiredService<AshgateDbContext>();
         var now = clock.GetUtcNow();
         var session = await db.Sessions
             .AsNoTracking()
             .Where(s => s.TokenHash == hash && s.RevokedAt == null && s.ExpiresAt > now)
-            .Select(s => new { s.Id, s.AccountId })
+            .Select(s => new { s.Id, s.AccountId, s.Account.Role })
             .FirstOrDefaultAsync(Context.RequestAborted);
         if (session is null)
         {
             return AuthenticateResult.Fail("Unknown, expired or revoked session token.");
         }
 
+        // The role is read on every request, so a role change applies to the account's live sessions at once.
         var identity = new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, session.AccountId.ToString()),
                 new Claim(SessionIdClaim, session.Id.ToString()),
+                new Claim(ClaimTypes.Role, session.Role.ToString()),
             ],
             SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));

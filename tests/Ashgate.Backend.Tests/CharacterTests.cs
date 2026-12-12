@@ -262,7 +262,7 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
-    public async Task A_wrong_class_case_names_the_class_field_and_a_non_json_body_returns_415()
+    public async Task A_wrong_class_case_or_a_non_json_body_returns_a_400_problem_listing_the_classes()
     {
         await using var factory = await StartAsync();
         var client = factory.CreateClient();
@@ -275,11 +275,13 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
         wrongCase.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var wrongCaseResponse = await client.SendAsync(wrongCase);
         Assert.Equal(HttpStatusCode.BadRequest, wrongCaseResponse.StatusCode);
-        Assert.Contains("\"class\"", await wrongCaseResponse.Content.ReadAsStringAsync());
+        Assert.Contains("Warrior", await wrongCaseResponse.Content.ReadAsStringAsync());
 
         var text = new HttpRequestMessage(HttpMethod.Post, "/characters") { Content = new StringContent("name=abc", null, "text/plain") };
         text.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await client.SendAsync(text)).StatusCode);
+        var textResponse = await client.SendAsync(text);
+        Assert.Equal(HttpStatusCode.BadRequest, textResponse.StatusCode);
+        Assert.Equal("application/problem+json", textResponse.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]

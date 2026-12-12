@@ -10,5 +10,7 @@ public sealed class Account
     // Lowercased Name. Its unique index makes names unique ignoring case.
     public required string NameKey { get; set; }
 
+    public AccountRole Role { get; set; } = AccountRole.Player;
+
     public DateTimeOffset CreatedAt { get; set; }
 }
