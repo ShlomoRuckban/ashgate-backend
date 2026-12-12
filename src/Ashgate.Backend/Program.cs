@@ -12,7 +12,7 @@ builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.Environment
 
 builder.Services.AddOpenApi(options =>
 {
-    options.AddSessionSecurity();
+    options.AddSecuritySchemes();
     options.AddEnumNameSchemas();
 });
 // The connection string is read when a DbContext is first created, so the app and the OpenAPI document work without a database.
@@ -28,8 +28,14 @@ builder.Services.AddOptions<CharacterOptions>()
     .BindConfiguration(CharacterOptions.Section)
     .Validate(o => o.MaxPerAccount > 0, $"{CharacterOptions.Section}:MaxPerAccount must be positive.")
     .ValidateOnStart();
+builder.Services.AddOptions<GameServerOptions>()
+    .BindConfiguration(GameServerOptions.Section)
+    .Validate(o => o.UsableKeys().All(k => k.Length >= GameServerOptions.MinKeyLength),
+        $"Every {GameServerOptions.Section}:Keys entry must be at least {GameServerOptions.MinKeyLength} characters.")
+    .ValidateOnStart();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null)
+    .AddScheme<AuthenticationSchemeOptions, GameServerAuthenticationHandler>(GameServerAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
 
 var app = builder.Build();

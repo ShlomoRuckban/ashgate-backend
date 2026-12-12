@@ -22,7 +22,7 @@ public sealed class SessionAuthenticationHandler(
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         // Anonymous endpoints such as /health never look up a session, so a stray token can't make them need the database.
-        if (!AuthPolicies.RequiresSession(Context.GetEndpoint()?.Metadata))
+        if (!AuthPolicies.RequiresAuthorization(Context.GetEndpoint()?.Metadata))
         {
             return AuthenticateResult.NoResult();
         }
@@ -55,6 +55,7 @@ public sealed class SessionAuthenticationHandler(
                 new Claim(ClaimTypes.NameIdentifier, session.AccountId.ToString()),
                 new Claim(SessionIdClaim, session.Id.ToString()),
                 new Claim(ClaimTypes.Role, session.Role.ToString()),
+                new Claim(AuthPolicies.CallerClaim, AuthPolicies.PlayerCaller),
             ],
             SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));

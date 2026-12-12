@@ -28,4 +28,7 @@ public sealed class Character
     public long Currency { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    // PostgreSQL's xmin system column, a concurrency token: it changes with every update of the row.
+    public uint Version { get; set; }
 }

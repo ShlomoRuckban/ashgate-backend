@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Ashgate.Backend.Auth;
 using Ashgate.Backend.Data;
@@ -10,6 +11,7 @@ using Npgsql;
 namespace Ashgate.Backend.Characters;
 
 // Player endpoints for the caller's own characters. Another account's character is a 404, the same as a missing one.
+// Game servers can read any character and are the only callers that write progress.
 public static class CharacterEndpoints
 {
     private const string NameIndex = "IX_Characters_NameKey";
@@ -23,8 +25,16 @@ public static class CharacterEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
-        characters.MapGet("/{id:guid}", Get).Produces(StatusCodes.Status401Unauthorized);
+        characters.MapGet("/{id:guid}", Get)
+            .RequireAuthorization(AuthPolicies.PlayerOrGameServer)
+            .Produces(StatusCodes.Status401Unauthorized);
         characters.MapDelete("/{id:guid}", Delete).Produces(StatusCodes.Status401Unauthorized);
+        characters.MapPut("/{id:guid}/progress", SetProgress)
+            .RequireAuthorization(AuthPolicies.GameServer)
+            .WithJsonBody<ProgressRequest>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     private static async Task<Ok<CharacterResponse[]>> List(HttpContext http, AshgateDbContext db, CancellationToken ct)
@@ -107,12 +117,85 @@ public static class CharacterEndpoints
     private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset time) =>
         time.AddTicks(-(time.Ticks % TimeSpan.TicksPerMicrosecond));
 
+    // A game server reads any character; a player only their own.
     private static async Task<Results<Ok<CharacterResponse>, NotFound>> Get(Guid id, HttpContext http, AshgateDbContext db, CancellationToken ct)
     {
-        var accountId = SessionAuthenticationHandler.AccountId(http.User);
-        var character = await db.Characters.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && c.AccountId == accountId, ct);
+        var query = db.Characters.AsNoTracking().Where(c => c.Id == id);
+        if (!AuthPolicies.IsGameServer(http.User))
+        {
+            var accountId = SessionAuthenticationHandler.AccountId(http.User);
+            query = query.Where(c => c.AccountId == accountId);
+        }
+        var character = await query.SingleOrDefaultAsync(ct);
         return character is null ? TypedResults.NotFound() : TypedResults.Ok(CharacterResponse.From(character));
     }
+
+    // Game servers only. The request carries the version the server read; a newer one in the database is a 409.
+    private static async Task<Results<Ok<CharacterResponse>, ValidationProblem, NotFound, ProblemHttpResult>> SetProgress(
+        Guid id, HttpRequest http, AshgateDbContext db, CancellationToken ct)
+    {
+        var request = await JsonBody.ReadAsync<ProgressRequest>(http, ct);
+        if (request is null)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["body"] = ["Expected a JSON object with integer \"level\", \"xp\", \"currency\" and \"version\"."],
+            });
+        }
+        var errors = ValidateProgress(request);
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors);
+        }
+
+        var character = await db.Characters.SingleOrDefaultAsync(c => c.Id == id, ct);
+        if (character is null)
+        {
+            return TypedResults.NotFound();
+        }
+        if (character.Version != request.Version)
+        {
+            return StaleVersion();
+        }
+        character.Level = request.Level;
+        character.Xp = request.Xp;
+        character.Currency = request.Currency;
+        // Forces the UPDATE even when nothing changed; EF would skip it, and a racing write would go unnoticed.
+        db.Entry(character).Property(c => c.Level).IsModified = true;
+        try
+        {
+            // The UPDATE matches on the version read above, so a write that lands in between is caught here.
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return StaleVersion();
+        }
+        return TypedResults.Ok(CharacterResponse.From(character));
+    }
+
+    private static Dictionary<string, string[]> ValidateProgress(ProgressRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.Level is < CharacterLimits.MinLevel or > CharacterLimits.MaxLevel)
+        {
+            errors["level"] = [$"Level must be {CharacterLimits.MinLevel} to {CharacterLimits.MaxLevel}."];
+        }
+        if (request.Xp < 0)
+        {
+            errors["xp"] = ["XP can't be negative."];
+        }
+        if (request.Currency < 0)
+        {
+            errors["currency"] = ["Currency can't be negative."];
+        }
+        return errors;
+    }
+
+    private static ProblemHttpResult StaleVersion() => TypedResults.Problem(
+        statusCode: StatusCodes.Status409Conflict,
+        title: "Character changed.",
+        detail: "The character was written since this version was read. Read it again and retry.");
 
     private static async Task<Results<NoContent, NotFound>> Delete(Guid id, HttpContext http, AshgateDbContext db, CancellationToken ct)
     {
@@ -125,9 +208,17 @@ public static class CharacterEndpoints
 // Both fields must be present (JsonRequired); a null or missing value is a 400. A null name passes binding and fails validation.
 public sealed record CreateCharacterRequest([property: JsonRequired] string Name, [property: JsonRequired] CharacterClass Class);
 
+// Version changes with every write of the character; progress writes send back the one they read.
 public sealed record CharacterResponse(
-    Guid Id, string Name, CharacterClass Class, string? AdvancedClass, int Level, long Xp, long Currency, DateTimeOffset CreatedAt)
+    Guid Id, string Name, CharacterClass Class, string? AdvancedClass, int Level, long Xp, long Currency, DateTimeOffset CreatedAt, uint Version)
 {
     public static CharacterResponse From(Character c) =>
-        new(c.Id, c.Name, c.Class, c.AdvancedClass, c.Level, c.Xp, c.Currency, c.CreatedAt);
+        new(c.Id, c.Name, c.Class, c.AdvancedClass, c.Level, c.Xp, c.Currency, c.CreatedAt, c.Version);
 }
+
+// Every field is required and must be a JSON integer: numbers in strings are refused, unlike the app's default JSON settings.
+public sealed record ProgressRequest(
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict), Range(CharacterLimits.MinLevel, CharacterLimits.MaxLevel)] int Level,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict), Range(typeof(long), "0", "9223372036854775807")] long Xp,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict), Range(typeof(long), "0", "9223372036854775807")] long Currency,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] uint Version);
