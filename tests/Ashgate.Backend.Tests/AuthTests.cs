@@ -100,6 +100,16 @@ public sealed class AuthTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Fact]
+    public async Task Enabled_dev_login_returns_400_for_an_unknown_charset()
+    {
+        await using var factory = await StartAsync(DevLoginOn);
+        var content = new ByteArrayContent("{\"name\":\"Charset\"}"u8.ToArray());
+        content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=unknown-x");
+        var response = await factory.CreateClient().PostAsync("/auth/dev-login", content);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Accounts_me_returns_the_account_for_a_valid_session()
     {
         await using var factory = await StartAsync(DevLoginOn);
@@ -189,6 +199,7 @@ public sealed class AuthTests(PostgresFixture postgres) : IClassFixture<Postgres
         await using var factory = await StartAsync(DevLoginOn);
         var response = await factory.CreateClient().PostAsync("/auth/logout", null);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Bearer", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
     }
 
     [Fact]

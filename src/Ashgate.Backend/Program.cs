@@ -16,7 +16,8 @@ builder.Services.AddDbContext<AshgateDbContext>((services, options) =>
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddOptions<AuthOptions>()
     .BindConfiguration(AuthOptions.Section)
-    .Validate(o => o.SessionLifetime > TimeSpan.Zero, $"{AuthOptions.Section}:SessionLifetime must be positive.");
+    .Validate(o => o.SessionLifetime > TimeSpan.Zero, $"{AuthOptions.Section}:SessionLifetime must be positive.")
+    .ValidateOnStart();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();

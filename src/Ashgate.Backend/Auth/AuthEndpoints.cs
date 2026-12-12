@@ -86,6 +86,11 @@ public static class AuthEndpoints
         {
             return null;
         }
+        catch (InvalidOperationException e) when (e.InnerException is ArgumentException)
+        {
+            // An unknown charset in the Content-Type.
+            return null;
+        }
     }
 
     private static async Task<Account> FindOrCreateAccountAsync(AshgateDbContext db, string name, DateTimeOffset now, CancellationToken ct)
