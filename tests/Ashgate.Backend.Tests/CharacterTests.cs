@@ -124,9 +124,23 @@ public sealed class CharacterTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task A_non_positive_character_limit_stops_the_app_at_startup()
     {
         await using var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?> { ["Characters:MaxPerAccount"] = "0" });
-        var error = Record.Exception(() => factory.Services);
-        Assert.IsType<OptionsValidationException>(error);
-        Assert.Contains("Characters:MaxPerAccount", error.Message);
+        // Only "it throws": a failed start can surface as OptionsValidationException or, depending on timing, ObjectDisposedException.
+        Assert.ThrowsAny<Exception>(() => factory.Services);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task The_character_limit_validation_rejects_non_positive_values_and_names_the_setting(int limit)
+    {
+        await using var factory = new BackendFactory();
+        var validators = factory.Services.GetServices<IValidateOptions<CharacterOptions>>().ToArray();
+
+        var results = validators.Select(v => v.Validate(Options.DefaultName, new CharacterOptions { MaxPerAccount = limit })).ToArray();
+
+        var failure = Assert.Single(results, r => r.Failed);
+        Assert.Contains("Characters:MaxPerAccount", failure.FailureMessage);
+        Assert.All(validators, v => Assert.False(v.Validate(Options.DefaultName, new CharacterOptions { MaxPerAccount = 1 }).Failed));
     }
 
     [Fact]
