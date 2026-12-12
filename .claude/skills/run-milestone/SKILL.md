@@ -9,6 +9,24 @@ You are the **orchestrator** for one milestone of ashgate-backend (the argument,
 
 `gh` may not be on PATH. If `gh` fails, use `"/c/Program Files/GitHub CLI/gh.exe"`.
 
+## Before step 0: wait for the game's previous milestone
+
+SR may start this chat while a game chat is still running the milestone before this one (for M7, that is the game's M6). Check that milestone first, in the game repo (`gh ... -R ShlomoRuckban/ashgate-game`; look up its full title with `gh api repos/ShlomoRuckban/ashgate-game/milestones`). Skip this section when SR says not to wait. SR chose this wait and its limits on 2026-12-13.
+
+All checks below are in the game repo:
+- **DONE:** these three hold:
+  - every issue in the previous milestone is closed;
+  - a PR into `main` titled `Release <previous>` exists, open or merged;
+  - no PR into the game's `dev` from that run is open: no branch named for one of its tasks, and no `docs/` branch (its summary docs PR is merged).
+- **PLANNED PAUSE:** "Next up" in the game's `docs/progress.md` on `origin/dev` says a further chat of that milestone is still to run (a chat split). That chat needs SR to start it, so silence isn't a stall. Keep waiting, don't apply the 3-hour rule, and tell SR in one line that the game milestone is paused at a chat split.
+- **STUCK:** any one of these holds:
+  - every open issue of that milestone is parked for SR: the issue or its open PR has the label `needs-SR` or `sr-playtest`. A single labelled PR isn't enough, since the game run keeps working on its other tasks.
+  - outside a planned pause, there has been no activity for 3 hours, and this chat started waiting at least 3 hours ago. Activity is the newest of: the latest commit on the game's `origin/dev`, the latest push to any branch of that milestone's tasks, the `updatedAt` of any open PR into the game's `dev`, and the `updatedAt` of that milestone's open issues;
+  - this chat has been waiting for 10 hours (this applies in a planned pause too).
+- **Still running:** anything else. Don't start any work. Invoke the `loop` skill, self-paced, with the prompt `/run-milestone <Mx>`. Note the time of your first check, so the next firings can judge the 3-hour and 10-hour limits. Check again about every 30 minutes, with one `gh` look per check and no other work in between.
+
+On DONE or STUCK, stop the loop, say in one line which case it was and why, and go on to step 0. After a STUCK, step 0's per-task game dependencies still apply: a task whose game task isn't merged stays blocked. Don't touch the game milestone's PRs, branches or progress entries.
+
 ## 0. Prepare
 
 1. Read `CLAUDE.md`, `docs/backend.md`, `docs/progress.md` and the milestone's plan file (`docs/plan/M7-backend.md`). The task fields work as in `../ashgate-game/docs/plan/README.md`, "Task fields".
