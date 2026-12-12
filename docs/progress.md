@@ -4,7 +4,17 @@ Newest entry on top.
 
 ## Next up
 
-- M7.1b (accounts, dev login, sessions) once M7.1a is merged. See `docs/plan/M7-backend.md`.
+- Run `/run-milestone M7` in ashgate-backend: M7.1b, then M7.2 and M7.3a in parallel, then M7.5. See `docs/plan/M7-backend.md`.
+
+## 2026-12-12: Hands-off workflow
+
+- Same setup as the game repo, at SR's request: chats merge task PRs into `dev` on a `pr-reviewer` APPROVE with green CI. `.claude/hooks/guard-merge.py` enforces this, and `gh pr merge` is allowed in `.claude/settings.json`. Releases into `main` stay SR's.
+- The hook started as the game repo's copy and is now stricter, after the plan-reviewer found bypasses that also exist in the game's copy. Only the exact `gh pr merge <n> --squash`, run from this repo's folder, gets through (no URL, `-R`, `GH_REPO`, `cd`, variables or extra flags such as `--auto`). API, GraphQL and alias merges are blocked. The `no-attribution` check must be present. A crash in the hook now blocks instead of passing. More push forms to `dev`/`main` are denied in `settings.json`.
+- The hook can't tell who posted a `## pr-reviewer:` comment, because every chat posts as SR. Only `pr-reviewer` writes that header (said in the agent and the skill).
+- `.claude/agents/pr-reviewer.md` is written for this repo: security, the contract, server-only progress writes, migrations, a test for every endpoint.
+- `/run-milestone M7` (`.claude/skills/run-milestone/`) runs the milestone from one chat. It treats game dependencies (M7.3b, M7.3c) as blocked until the game tasks are merged, skips M7.4 (it lives in the game repo), and stops with a status line when only blocked tasks are left.
+- "When to stop and ask SR" in `CLAUDE.md` adds security choices that change who can read or write what. Non-blocking questions go to the game repo's pinned **Decisions for SR** issue. New label `needs-SR` in this repo.
+- To undo: restore the `gh pr merge` deny in `.claude/settings.json`.
 
 ## 2026-12-12: M7.1a Database, test setup and the contract
 
