@@ -195,7 +195,7 @@ public static class CharacterEndpoints
     private static ProblemHttpResult StaleVersion() => TypedResults.Problem(
         statusCode: StatusCodes.Status409Conflict,
         title: "Character changed.",
-        detail: "The character was written since this version was read. Read it again and retry.");
+        detail: "The character was written or deleted since this version was read. Read it again and retry.");
 
     private static async Task<Results<NoContent, NotFound>> Delete(Guid id, HttpContext http, AshgateDbContext db, CancellationToken ct)
     {
@@ -216,9 +216,9 @@ public sealed record CharacterResponse(
         new(c.Id, c.Name, c.Class, c.AdvancedClass, c.Level, c.Xp, c.Currency, c.CreatedAt, c.Version);
 }
 
-// Every field is required and must be a JSON integer: numbers in strings are refused, unlike the app's default JSON settings.
+// Every field is required. Numbers in strings are refused by the app's strict JSON number handling (Program.cs).
 public sealed record ProgressRequest(
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict), Range(CharacterLimits.MinLevel, CharacterLimits.MaxLevel)] int Level,
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict), Range(typeof(long), "0", "9223372036854775807")] long Xp,
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict), Range(typeof(long), "0", "9223372036854775807")] long Currency,
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] uint Version);
+    [property: JsonRequired, Range(CharacterLimits.MinLevel, CharacterLimits.MaxLevel)] int Level,
+    [property: JsonRequired, Range(typeof(long), "0", "9223372036854775807")] long Xp,
+    [property: JsonRequired, Range(typeof(long), "0", "9223372036854775807")] long Currency,
+    [property: JsonRequired] uint Version);

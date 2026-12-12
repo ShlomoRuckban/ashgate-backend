@@ -3,6 +3,7 @@ using Ashgate.Backend.Auth;
 using Ashgate.Backend.Characters;
 using Ashgate.Backend.Data;
 using Ashgate.Backend.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,6 +20,8 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddDbContext<AshgateDbContext>((services, options) =>
     options.UseNpgsql(Database.GetConnectionString(services.GetRequiredService<IConfiguration>())));
 
+// Numbers only as JSON numbers, so the contract shows integers as plain "integer" and bodies refuse "5" for 5.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddOptions<AuthOptions>()
     .BindConfiguration(AuthOptions.Section)

@@ -9,6 +9,8 @@ using Ashgate.Backend.Characters;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -118,6 +120,105 @@ public sealed class GameServerTests(PostgresFixture postgres) : IClassFixture<Po
             (await WriteProgressAsync(client, character.Id, new { level = 2, xp = 0L, currency = 0L, version = character.Version }, ServerKey)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsServerAsync(client, character.Id, "")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_reload_with_a_short_key_refuses_every_server_with_401_and_recovers_when_fixed()
+    {
+        var folder = Directory.CreateTempSubdirectory("ashgate-keys-");
+        var file = Path.Combine(folder.FullName, "keys.json");
+        try
+        {
+            await File.WriteAllTextAsync(file, KeyFile(SecondServerKey));
+            await using var started = await StartAsync();
+            await using var factory = started.WithWebHostBuilder(b => b.ConfigureAppConfiguration(c => c.AddJsonFile(file, optional: false, reloadOnChange: true)));
+            var client = factory.CreateClient();
+            var character = await NewCharacterAsync(client);
+            Assert.Equal(HttpStatusCode.OK, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
+
+            await File.WriteAllTextAsync(file, KeyFile("short"));
+            var whileBroken = await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.Unauthorized);
+            var writeWhileBroken = await WriteProgressAsync(client, character.Id, new { level = 2, xp = 0L, currency = 0L, version = character.Version }, ServerKey);
+
+            await File.WriteAllTextAsync(file, KeyFile(SecondServerKey));
+            var afterFix = await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.OK);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, whileBroken);
+            Assert.Equal(HttpStatusCode.Unauthorized, writeWhileBroken.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, afterFix);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var stored = await scope.ServiceProvider.GetRequiredService<AshgateDbContext>().Characters.AsNoTracking().SingleAsync(c => c.Id == character.Id);
+                Assert.Equal(character.Version, stored.Version);
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        static string KeyFile(string key) => JsonSerializer.Serialize(new { GameServers = new { Keys = new Dictionary<string, string> { ["1"] = key } } });
+    }
+
+    // File reloads arrive on a watcher thread, so this polls the server read until it answers the expected status or 15 s pass.
+    private static async Task<HttpStatusCode> WaitForReadStatusAsync(HttpClient client, Guid id, HttpStatusCode expected)
+    {
+        var last = HttpStatusCode.OK;
+        for (var deadline = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < deadline; await Task.Delay(100))
+        {
+            last = (await ReadAsServerAsync(client, id, ServerKey)).StatusCode;
+            if (last == expected)
+            {
+                break;
+            }
+        }
+        return last;
+    }
+
+    [Fact]
+    public async Task A_request_with_a_valid_session_and_a_valid_server_key_counts_as_a_game_server()
+    {
+        await using var factory = await StartAsync();
+        var client = factory.CreateClient();
+        var (_, character) = await NewOwnedCharacterAsync(client);
+        var other = await LoginAsync(client);
+
+        var read = new HttpRequestMessage(HttpMethod.Get, $"/characters/{character.Id}");
+        read.Headers.Authorization = new AuthenticationHeaderValue("Bearer", other);
+        read.Headers.Add(GameServerAuthenticationHandler.HeaderName, ServerKey);
+        var readResponse = await client.SendAsync(read);
+
+        var write = new HttpRequestMessage(HttpMethod.Put, $"/characters/{character.Id}/progress")
+        {
+            Content = JsonContent.Create(new { level = 4, xp = 40L, currency = 4L, version = character.Version }),
+        };
+        write.Headers.Authorization = new AuthenticationHeaderValue("Bearer", other);
+        write.Headers.Add(GameServerAuthenticationHandler.HeaderName, ServerKey);
+        var writeResponse = await client.SendAsync(write);
+
+        Assert.Equal(HttpStatusCode.OK, readResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, writeResponse.StatusCode);
+        Assert.Equal(4, (await StoredAsync(factory, character.Id)).Level);
+    }
+
+    [Fact]
+    public async Task The_contract_shows_integer_fields_as_plain_integers()
+    {
+        await using var factory = new BackendFactory();
+        var json = await factory.CreateClient().GetStringAsync("/openapi/v1.json");
+        using var document = JsonDocument.Parse(json);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        foreach (var schema in new[] { "CharacterResponse", "ProgressRequest" })
+        {
+            foreach (var field in new[] { "level", "xp", "currency", "version" })
+            {
+                var property = schemas.GetProperty(schema).GetProperty("properties").GetProperty(field);
+                Assert.True(property.GetProperty("type").ValueKind == JsonValueKind.String && property.GetProperty("type").GetString() == "integer",
+                    $"{schema}.{field} is {property.GetProperty("type")}");
+                Assert.False(property.TryGetProperty("pattern", out _), $"{schema}.{field} has a pattern");
+            }
+        }
     }
 
     [Fact]

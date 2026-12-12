@@ -25,7 +25,18 @@ public sealed class GameServerAuthenticationHandler(
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
-        if (values.Count != 1 || string.IsNullOrEmpty(values[0]) || !IsKnownKey(values[0]!, servers.CurrentValue.UsableKeys()))
+        string[] keys;
+        try
+        {
+            keys = servers.CurrentValue.UsableKeys().ToArray();
+        }
+        catch (OptionsValidationException e)
+        {
+            // A reloaded settings file with a bad key: refuse every server until it's fixed. The message names the setting, never a key.
+            Logger.LogError("{Section} is invalid, so every game server key is refused: {Failure}", GameServerOptions.Section, e.Message);
+            return Task.FromResult(AuthenticateResult.Fail("Game server keys are misconfigured."));
+        }
+        if (values.Count != 1 || string.IsNullOrEmpty(values[0]) || !IsKnownKey(values[0]!, keys))
         {
             return Task.FromResult(AuthenticateResult.Fail("Unknown game server key."));
         }
