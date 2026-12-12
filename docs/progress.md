@@ -5,6 +5,16 @@ Newest entry on top.
 ## Next up
 
 - M7.5 is merged. M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
+- A new `/run-milestone M7` chat first waits for the game's M6 to finish or stall (see the entry below), so it can be started early.
+
+## 2026-12-13: A milestone run waits for the game's previous milestone
+
+- SR decided (2026-12-13) that a milestone chat can be started while the previous milestone is still running, and waits on its own. The rule is in `.claude/skills/run-milestone/SKILL.md`, "Before step 0". The game repo has the same rule (`ashgate-game` PR #147).
+- For M7, "previous" means game M6. The check reads the game repo through `gh`, about every 30 minutes, using the built-in `loop` skill. It starts when M6 is done (every issue closed, the `Release M6` PR into `main` exists, no open PR from that run into the game's `dev`). It also starts when M6 is stuck:
+  - M6 has at least one open issue, and every one of them is parked with `needs-SR` or `sr-playtest`;
+  - 3 hours with no activity, counted only after 3 hours of waiting and not while the game is paused at a planned chat split;
+  - 10 hours of waiting in all. SR chose the 3 h and 10 h limits.
+- After a stuck start, step 0's per-task game dependencies still apply, and the run doesn't touch the game milestone's PRs or branches.
 
 ## 2026-12-12: Orchestrator chats capped at about 10 tasks
 
