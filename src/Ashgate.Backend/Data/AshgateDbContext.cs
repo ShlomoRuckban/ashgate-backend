@@ -42,6 +42,7 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
             character.Property(c => c.Class).HasConversion<string>().HasMaxLength(CharacterLimits.ClassMaxLength);
             character.Property(c => c.AdvancedClass).HasMaxLength(CharacterLimits.ClassMaxLength);
             character.HasOne(c => c.Account).WithMany().HasForeignKey(c => c.AccountId).OnDelete(DeleteBehavior.Cascade);
+            character.Property(c => c.Version).IsRowVersion();
         });
     }
 }

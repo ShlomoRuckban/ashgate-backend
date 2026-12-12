@@ -357,6 +357,9 @@
         "security": [
           {
             "Session": [ ]
+          },
+          {
+            "GameServer": [ ]
           }
         ]
       },
@@ -389,6 +392,80 @@
         "security": [
           {
             "Session": [ ]
+          }
+        ]
+      }
+    },
+    "/characters/{id}/progress": {
+      "put": {
+        "tags": [
+          "Characters"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "GameServer": [ ]
           }
         ]
       }
@@ -444,7 +521,8 @@
           "level",
           "xp",
           "currency",
-          "createdAt"
+          "createdAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -465,32 +543,24 @@
             ]
           },
           "level": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": "integer",
             "format": "int32"
           },
           "xp": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": "integer",
             "format": "int64"
           },
           "currency": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
+            "type": "integer",
             "format": "int64"
           },
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -557,11 +627,9 @@
             ]
           },
           "status": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
-              "integer",
-              "string"
+              "integer"
             ],
             "format": "int32"
           },
@@ -624,11 +692,9 @@
             ]
           },
           "status": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
-              "integer",
-              "string"
+              "integer"
             ],
             "format": "int32"
           },
@@ -643,6 +709,39 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProgressRequest": {
+        "required": [
+          "level",
+          "xp",
+          "currency",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          },
+          "xp": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -668,6 +767,12 @@
         "type": "http",
         "description": "Session token from POST /auth/dev-login.",
         "scheme": "bearer"
+      },
+      "GameServer": {
+        "type": "apiKey",
+        "description": "Game server key, one of the backend's GameServers:Keys. Never sent by game clients.",
+        "name": "X-Game-Server-Key",
+        "in": "header"
       }
     }
   },

@@ -3,6 +3,7 @@ using Ashgate.Backend.Auth;
 using Ashgate.Backend.Characters;
 using Ashgate.Backend.Data;
 using Ashgate.Backend.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -12,13 +13,15 @@ builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.Environment
 
 builder.Services.AddOpenApi(options =>
 {
-    options.AddSessionSecurity();
+    options.AddSecuritySchemes();
     options.AddEnumNameSchemas();
 });
 // The connection string is read when a DbContext is first created, so the app and the OpenAPI document work without a database.
 builder.Services.AddDbContext<AshgateDbContext>((services, options) =>
     options.UseNpgsql(Database.GetConnectionString(services.GetRequiredService<IConfiguration>())));
 
+// Numbers only as JSON numbers, so the contract shows integers as plain "integer" and bodies refuse "5" for 5.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddOptions<AuthOptions>()
     .BindConfiguration(AuthOptions.Section)
@@ -28,8 +31,14 @@ builder.Services.AddOptions<CharacterOptions>()
     .BindConfiguration(CharacterOptions.Section)
     .Validate(o => o.MaxPerAccount > 0, $"{CharacterOptions.Section}:MaxPerAccount must be positive.")
     .ValidateOnStart();
+builder.Services.AddOptions<GameServerOptions>()
+    .BindConfiguration(GameServerOptions.Section)
+    .Validate(o => o.UsableKeys().All(k => k.Length >= GameServerOptions.MinKeyLength),
+        $"Every {GameServerOptions.Section}:Keys entry must be at least {GameServerOptions.MinKeyLength} characters.")
+    .ValidateOnStart();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null)
+    .AddScheme<AuthenticationSchemeOptions, GameServerAuthenticationHandler>(GameServerAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
