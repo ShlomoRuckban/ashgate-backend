@@ -36,6 +36,7 @@ builder.Services.AddOptions<GameServerOptions>()
     .Validate(o => o.UsableKeys().All(k => k.Length >= GameServerOptions.MinKeyLength),
         $"Every {GameServerOptions.Section}:Keys entry must be at least {GameServerOptions.MinKeyLength} characters.")
     .ValidateOnStart();
+builder.Services.AddSingleton<GameServerKeyErrorLog>();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null)
     .AddScheme<AuthenticationSchemeOptions, GameServerAuthenticationHandler>(GameServerAuthenticationHandler.SchemeName, null);

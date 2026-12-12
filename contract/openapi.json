@@ -504,7 +504,8 @@
           "Moderator",
           "Dev",
           "Admin"
-        ]
+        ],
+        "type": "string"
       },
       "CharacterClass": {
         "enum": [
@@ -757,7 +758,8 @@
               "Moderator",
               "Dev",
               "Admin"
-            ]
+            ],
+            "type": "string"
           }
         }
       }

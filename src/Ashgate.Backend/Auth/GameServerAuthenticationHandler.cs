@@ -13,7 +13,8 @@ public sealed class GameServerAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    IOptionsMonitor<GameServerOptions> servers)
+    IOptionsMonitor<GameServerOptions> servers,
+    GameServerKeyErrorLog errorLog)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "GameServer";
@@ -33,7 +34,10 @@ public sealed class GameServerAuthenticationHandler(
         catch (OptionsValidationException e)
         {
             // A reloaded settings file with a bad key: refuse every server until it's fixed. The message names the setting, never a key.
-            Logger.LogError("{Section} is invalid, so every game server key is refused: {Failure}", GameServerOptions.Section, e.Message);
+            if (errorLog.ShouldLog())
+            {
+                Logger.LogError("{Section} is invalid, so every game server key is refused: {Failure}", GameServerOptions.Section, e.Message);
+            }
             return Task.FromResult(AuthenticateResult.Fail("Game server keys are misconfigured."));
         }
         if (values.Count != 1 || string.IsNullOrEmpty(values[0]) || !IsKnownKey(values[0]!, keys))

@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text.Json.Serialization;
 using Ashgate.Backend.Auth;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -17,13 +17,6 @@ public static class AccountEndpoints
         admin.MapGet("", List).ProducesAdminErrors();
         admin.MapPut("/{id:guid}/role", ChangeRole).WithJsonBody<RoleChangeRequest>().ProducesAdminErrors().ProducesProblem(StatusCodes.Status409Conflict);
     }
-
-    // Only the exact role names the contract lists: no numbers, no other casing.
-    private static AccountRole? ParseRole(RawRoleChange? body) =>
-        body?.Role is { ValueKind: JsonValueKind.String } value
-        && Enum.GetNames<AccountRole>().Contains(value.GetString(), StringComparer.Ordinal)
-            ? Enum.Parse<AccountRole>(value.GetString()!)
-            : null;
 
     private static RouteHandlerBuilder ProducesAdminErrors(this RouteHandlerBuilder builder) =>
         builder.Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden);
@@ -47,7 +40,7 @@ public static class AccountEndpoints
     private static async Task<Results<Ok<AccountResponse>, ValidationProblem, NotFound, ProblemHttpResult>> ChangeRole(
         Guid id, HttpRequest http, AshgateDbContext db, CancellationToken ct)
     {
-        if (ParseRole(await JsonBody.ReadAsync<RawRoleChange>(http, ct)) is not { } role)
+        if (await JsonBody.ReadAsync<RoleChangeRequest>(http, ct) is not { Role: var role })
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -83,7 +76,5 @@ public sealed record AccountResponse(Guid Id, string Name, AccountRole Role, Dat
     public static AccountResponse From(Account account) => new(account.Id, account.Name, account.Role, account.CreatedAt);
 }
 
-// The request body as the contract shows it. The handler reads RawRoleChange, so it can refuse anything but an exact name.
-public sealed record RoleChangeRequest(AccountRole Role);
-
-internal sealed record RawRoleChange(JsonElement Role);
+// Role must be present (JsonRequired); its converter refuses null, numbers and anything but an exact name.
+public sealed record RoleChangeRequest([property: JsonRequired] AccountRole Role);

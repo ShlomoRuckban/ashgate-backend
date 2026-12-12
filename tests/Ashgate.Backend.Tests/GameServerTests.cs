@@ -12,7 +12,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 
 namespace Ashgate.Backend.Tests;
 
@@ -158,6 +160,81 @@ public sealed class GameServerTests(PostgresFixture postgres) : IClassFixture<Po
         }
 
         static string KeyFile(string key) => JsonSerializer.Serialize(new { GameServers = new { Keys = new Dictionary<string, string> { ["1"] = key } } });
+    }
+
+    [Fact]
+    public async Task A_bad_key_config_is_logged_once_per_change_not_on_every_request_and_never_logs_a_key()
+    {
+        var folder = Directory.CreateTempSubdirectory("ashgate-keys-");
+        var file = Path.Combine(folder.FullName, "keys.json");
+        var logs = new ListLoggerProvider();
+        try
+        {
+            await File.WriteAllTextAsync(file, KeyFile(SecondServerKey));
+            await using var started = await StartAsync();
+            await using var factory = started.WithWebHostBuilder(b => b
+                .ConfigureAppConfiguration(c => c.AddJsonFile(file, optional: false, reloadOnChange: true))
+                .ConfigureLogging(l => l.AddProvider(logs)));
+            var client = factory.CreateClient();
+            var reloads = 0;
+            using var reloadCount = ChangeToken.OnChange(
+                factory.Services.GetRequiredService<IConfiguration>().GetReloadToken, () => Interlocked.Increment(ref reloads));
+            var character = await NewCharacterAsync(client);
+            Assert.Equal(HttpStatusCode.OK, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
+            Assert.Empty(KeyErrors());
+
+            await File.WriteAllTextAsync(file, KeyFile("short-one"));
+            Assert.Equal(HttpStatusCode.Unauthorized, await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.Unauthorized));
+            // One save can raise two reloads, and each may log once. Let them settle, then let one request log for the last one.
+            await WaitForReloadsToSettleAsync(() => Volatile.Read(ref reloads));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
+            var afterFirstBreak = KeyErrors().Length;
+            var reloadsBefore = Volatile.Read(ref reloads);
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsServerAsync(client, character.Id, ServerKey)).StatusCode);
+            }
+            var afterMoreRequests = KeyErrors().Length;
+            Assert.True(reloadsBefore == Volatile.Read(ref reloads), "Setup error: the settings reloaded during the extra requests.");
+
+            await File.WriteAllTextAsync(file, KeyFile(SecondServerKey));
+            Assert.Equal(HttpStatusCode.OK, await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.OK));
+            await File.WriteAllTextAsync(file, KeyFile("short-two"));
+            Assert.Equal(HttpStatusCode.Unauthorized, await WaitForReadStatusAsync(client, character.Id, HttpStatusCode.Unauthorized));
+            var afterSecondBreak = KeyErrors().Length;
+
+            Assert.True(afterFirstBreak >= 1, $"Expected the bad config to be logged, got {afterFirstBreak} errors.");
+            Assert.Equal(afterFirstBreak, afterMoreRequests);
+            Assert.True(afterSecondBreak > afterMoreRequests, $"Expected a new error after the second break, got {afterSecondBreak} after {afterMoreRequests}.");
+            Assert.All(KeyErrors(), m => Assert.Contains(GameServerOptions.Section, m));
+            Assert.DoesNotContain(logs.Messages, m => m.Contains("short-one") || m.Contains("short-two") || m.Contains(ServerKey) || m.Contains(SecondServerKey));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        string[] KeyErrors() => logs.Entries
+            .Where(e => e.Category == typeof(GameServerAuthenticationHandler).FullName && e.Level == LogLevel.Error)
+            .Select(e => e.Message)
+            .ToArray();
+
+        static string KeyFile(string key) => JsonSerializer.Serialize(new { GameServers = new { Keys = new Dictionary<string, string> { ["1"] = key } } });
+    }
+
+    // Returns once no settings reload has happened for 1 s, or after 15 s.
+    private static async Task WaitForReloadsToSettleAsync(Func<int> reloads)
+    {
+        var last = reloads();
+        var quietSince = DateTime.UtcNow;
+        for (var deadline = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < deadline && DateTime.UtcNow - quietSince < TimeSpan.FromSeconds(1); await Task.Delay(100))
+        {
+            if (reloads() != last)
+            {
+                last = reloads();
+                quietSince = DateTime.UtcNow;
+            }
+        }
     }
 
     // File reloads arrive on a watcher thread, so this polls the server read until it answers the expected status or 15 s pass.
