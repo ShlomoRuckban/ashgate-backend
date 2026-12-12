@@ -6,6 +6,11 @@ Newest entry on top.
 
 - M7.5 is merged. M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
 
+## 2026-12-12: Orchestrator chats capped at about 10 tasks
+
+- SR decided (2026-12-12) that a milestone runs across orchestrator chats, one after another, each running about 10 tasks. A game orchestrator chat ran out of context after about 10 tasks in M4. The game repo has the same rule (`ashgate-game` PR #134).
+- The rule is in `.claude/skills/run-milestone/SKILL.md` ("Ground rules") and the run-milestone line in `CLAUDE.md`. M7 has only M7.3b and M7.3c left, so no split is needed here.
+
 ## 2026-12-12: Cleanup: one exact-name enum converter (#19)
 
 - `AccountRole` now uses `ExactNameEnumConverter`, like `CharacterClass`. The case-insensitive `AccountRoleJsonConverter` and the role handler's own exact-name check are gone; the handler reads `RoleChangeRequest` (`[JsonRequired]` role) through `JsonBody.ReadAsync`. API behavior unchanged: a missing, null, numeric, unknown or other-case role is still a 400 problem with a `role` key (the existing role tests pass unchanged).
