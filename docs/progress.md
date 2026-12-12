@@ -6,6 +6,19 @@ Newest entry on top.
 
 - Run `/run-milestone M7` in ashgate-backend: M7.1b, then M7.2 and M7.3a in parallel, then M7.5. See `docs/plan/M7-backend.md`.
 
+## 2026-12-12: M7.1b Accounts, dev login and sessions
+
+- New tables `Accounts` and `Sessions` (migration `Accounts`). Endpoints: `POST /auth/dev-login`, `POST /auth/logout`, `GET /accounts/me`. Contract updated, with a `Session` bearer security scheme on the endpoints that need a session.
+- Dev login is on only when `Auth:DevLogin:Enabled` is true (default false; `appsettings.Development.json` sets it to true), else 404. A malformed JSON body still gets the framework's 400 before that check.
+- Decision: "letters" in the name rules means ASCII `A-Z` and `a-z`, so `héllo` is rejected. Uniqueness ignoring case uses a lowercased `NameKey` column with a unique index, not an ICU collation. Login with another case (`bob` after `Bob`) reuses the account and keeps the name as first typed. M7.3a can reuse the same approach for character names.
+- Sessions: 32 random bytes, base64url, sent as `Authorization: Bearer <token>`. Only the SHA-256 is stored. Expiry is `Auth:SessionLifetime` (a TimeSpan, default 7 days; must be positive). Logout sets `RevokedAt`. Each login deletes that account's expired and revoked sessions, so the table doesn't grow without bound.
+- Settings are bound through `IOptions<AuthOptions>`, resolved after `Build()`, so test overrides apply. The app uses `TimeProvider` (tests swap in `TestClock` to check expiry).
+- The session handler resolves the DbContext only when a bearer token is present, so `/health` and the contract still work without a connection string.
+- For M7.2: `GET /accounts/me` returns `AccountResponse` (id, name, createdAt); add the role there. The account id is the `NameIdentifier` claim (`SessionAuthenticationHandler.AccountId`).
+- For M7.5: the OpenAPI transformer in `Auth/OpenApiSecurity.cs` marks every endpoint with `RequireAuthorization` as needing `Session`. A server-key scheme needs its own marking there.
+- `dotnet ef migrations add` needs `ConnectionStrings:Ashgate` set (any value; it doesn't connect). In a worktree without the local settings file, prefix the command with `ConnectionStrings__Ashgate="Host=localhost;Database=unused"`.
+- Steam login is designed in `docs/adr/0002-login.md`; no Steam code. Open point there: whether the free user Web API key verifies tickets for test App ID 480. It's tried when Steam is wired, before any money is spent.
+
 ## 2026-12-12: Hands-off workflow
 
 - Same setup as the game repo, at SR's request: chats merge task PRs into `dev` on a `pr-reviewer` APPROVE with green CI. `.claude/hooks/guard-merge.py` enforces this, and `gh pr merge` is allowed in `.claude/settings.json`. Releases into `main` stay SR's.
