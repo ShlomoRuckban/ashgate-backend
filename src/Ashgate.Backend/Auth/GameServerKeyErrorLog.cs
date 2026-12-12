@@ -13,6 +13,7 @@ public sealed class GameServerKeyErrorLog : IDisposable
 
     public GameServerKeyErrorLog(IEnumerable<IOptionsChangeTokenSource<GameServerOptions>> sources) =>
         _registrations = sources
+            // This and IOptionsMonitor's cache reset run in no fixed order, so one change can log twice but never zero times.
             .Select(s => ChangeToken.OnChange(s.GetChangeToken, () => Interlocked.Increment(ref _generation)))
             .ToArray();
 
