@@ -6,6 +6,17 @@ Newest entry on top.
 
 - Run `/run-milestone M7` in ashgate-backend: M7.2 and M7.3a in parallel, then M7.5. See `docs/plan/M7-backend.md`.
 
+## 2026-12-12: M7.3a Characters
+
+- New table `Characters` (migration `Characters`): owning account (cascade delete), name, `NameKey`, class, advanced class (null until M7.3b), level, XP, currency, created time. Check constraints keep level 1 to 20 and XP and currency at 0 or more. Endpoints, all needing a session: `GET /characters`, `POST /characters`, `GET /characters/{id}`, `DELETE /characters/{id}`. Contract updated.
+- Names reuse the account approach: ASCII letters, digits and `_`, 3 to 12, a lowercased `NameKey` with a unique index. The shared check moved to `Accounts/NameRules.cs`; `AccountNames` calls it. Create has no name pre-check: the unique index decides, and its violation (`IX_Characters_NameKey`) returns 409, so a race is a 409, not a 500. Delete is a hard delete, so the name is free again at once.
+- Class is the `CharacterClass` enum (`Warrior` only), a JSON string in the contract and a string column. `POST` needs `name` and `class`; a missing, null or unknown class, an undefined number, or a bad body returns 400.
+- Limit: `Characters:MaxPerAccount` (default 4), read through `IOptions` at request time; zero or negative stops the app at startup. Decision: creating past the limit returns 422 with a ProblemDetails, so a client can tell it apart from 409 "name taken" by status alone. Create locks the account row (`SELECT ... FOR UPDATE`) in a transaction before counting, so parallel creates can't pass the limit.
+- Another account's character returns 404 on `GET` and `DELETE`, the same as a missing one. The created time is truncated to microseconds, so the `POST` response equals later reads from PostgreSQL.
+- XP and currency are `bigint`. Advanced class is a nullable string up to 32 characters; M7.3b decides its values.
+- For M7.5: game servers need read access to any character and the progress write; the character endpoints are a group with `RequireAuthorization()` in `Characters/CharacterEndpoints.cs`.
+- Checks run: `dotnet build` and `dotnet test` (81 tests, 3 runs green, no leftover test databases). Red-first: removing `FOR UPDATE` fails the parallel-limit test; removing `RequireAuthorization()` fails the 401 and session tests; removing the unique-violation catch fails both 409 tests. `UPDATE_CONTRACT=1 dotnet test` regenerated the contract, and a plain run then matched it.
+
 ## 2026-12-12: M7.1b Accounts, dev login and sessions
 
 - New tables `Accounts` and `Sessions` (migration `Accounts`). Endpoints: `POST /auth/dev-login`, `POST /auth/logout`, `GET /accounts/me`. Contract updated, with a `Session` bearer security scheme on the endpoints that need a session.

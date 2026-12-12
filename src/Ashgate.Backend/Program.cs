@@ -1,5 +1,6 @@
 using Ashgate.Backend.Accounts;
 using Ashgate.Backend.Auth;
+using Ashgate.Backend.Characters;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,10 @@ builder.Services.AddOptions<AuthOptions>()
     .BindConfiguration(AuthOptions.Section)
     .Validate(o => o.SessionLifetime > TimeSpan.Zero, $"{AuthOptions.Section}:SessionLifetime must be positive.")
     .ValidateOnStart();
+builder.Services.AddOptions<CharacterOptions>()
+    .BindConfiguration(CharacterOptions.Section)
+    .Validate(o => o.MaxPerAccount > 0, $"{CharacterOptions.Section}:MaxPerAccount must be positive.")
+    .ValidateOnStart();
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
@@ -33,6 +38,7 @@ app.MapOpenApi();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok", "ashgate-backend")));
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
+app.MapCharacterEndpoints();
 
 app.Run();
 
