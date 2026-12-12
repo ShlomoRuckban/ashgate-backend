@@ -1,20 +1,38 @@
+using Ashgate.Backend.Accounts;
+using Ashgate.Backend.Auth;
 using Ashgate.Backend.Data;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.local.json", optional: true, reloadOnChange: true);
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddSessionSecurity());
 // The connection string is read when a DbContext is first created, so the app and the OpenAPI document work without a database.
 builder.Services.AddDbContext<AshgateDbContext>((services, options) =>
     options.UseNpgsql(Database.GetConnectionString(services.GetRequiredService<IConfiguration>())));
 
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddOptions<AuthOptions>()
+    .BindConfiguration(AuthOptions.Section)
+    .Validate(o => o.SessionLifetime > TimeSpan.Zero, $"{AuthOptions.Section}:SessionLifetime must be positive.")
+    .ValidateOnStart();
+builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapOpenApi();
 
 // Liveness check. Game servers and CI use it to confirm the backend is up.
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok", "ashgate-backend")));
+app.MapAuthEndpoints();
+app.MapAccountEndpoints();
 
 app.Run();
 
