@@ -1,9 +1,14 @@
 name: CI
 
+# Not on every PR push, to keep CI to one run per review round (SR, 2026-12-16).
+# Later pushes start it with `gh pr ready <n> --undo && gh pr ready <n>`; a
+# workflow_dispatch run isn't linked to the PR, so it doesn't satisfy the merge hook.
 on:
   pull_request:
+    types: [opened, reopened, ready_for_review]
   push:
     branches: [main, dev]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}

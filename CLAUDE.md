@@ -29,7 +29,7 @@ This is the same hands-off setup as the game repo, adopted here at SR's request 
 
 A chat may squash-merge its own task PR into `dev` with `gh pr merge <n> --squash` when all of these hold. The hook `.claude/hooks/guard-merge.py` checks them and blocks the merge otherwise; never work around it.
 - The PR targets `dev`. Releases (`dev` → `main`) and hotfixes into `main` are always merged by SR.
-- CI is green, including `Attribution`.
+- CI is green on the PR's head commit, including `Attribution`. CI (`build-test`) runs when a PR opens and after each merge into `dev`, not on every push (one run per review round); `Attribution` still runs on every push and body edit. After any later push, start CI once the local review round is done and before `pr-reviewer`, by turning the PR into a draft and back: `gh pr ready <n> --undo && gh pr ready <n>`. A `gh workflow run` run isn't linked to the PR, so it doesn't count.
 - The latest `pr-reviewer` comment is APPROVE for the current head commit.
 - The PR doesn't have the `needs-SR` label.
 - No commit on the PR has a `Co-Authored-By` trailer and the body has no AI attribution line.
