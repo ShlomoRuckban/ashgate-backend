@@ -13,6 +13,10 @@ Newest entry on top.
 - Same CI rules as the game repo (`ashgate-game` PRs #193 and #196): `ci.yml` runs on PR opened, reopened and ready for review, on pushes to `dev` and `main`, and by hand; no longer on every PR push. After a later push, start it with `gh pr ready <n> --undo && gh pr ready <n>` before `pr-reviewer`. `Attribution` still runs on every push and body edit.
 - The merge hook now requires `build-test` on the head commit as well as `no-attribution`: with `Attribution` running on every push, a head commit is never without checks, so the old "no checks" test alone would let a merge through without a build. Updated to match: `CLAUDE.md` (Merging), the `run-milestone` skill, the `pr-reviewer` agent, `.claude/settings.json`.
 
+## 2026-12-16: The chat that creates a worktree removes it
+
+- SR decided (2026-12-16) that the chat that creates a worktree, itself or through an agent, removes it once its PR is merged (or once a throwaway one is no longer needed), with its task branch and the agent's `worktree-agent-<id>` branch. Worker worktrees had never been removed, and about 70 piled up in the game repo. The rule is in `CLAUDE.md` ("Rules", "Worktrees") and in `.claude/skills/run-milestone/SKILL.md` (after each merge, and at the stopping point). The game repo has the same rule (`ashgate-game` PR #202).
+
 ## 2026-12-13: A milestone run waits for the game's previous milestone
 
 - SR decided (2026-12-13) that a milestone chat can be started while the previous milestone is still running, and waits on its own. The rule is in `.claude/skills/run-milestone/SKILL.md`, "Before step 0". The game repo has the same rule (`ashgate-game` PR #147).
