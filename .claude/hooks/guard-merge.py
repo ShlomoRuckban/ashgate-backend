@@ -22,7 +22,7 @@ import sys
 
 BLOCKING_LABELS = {"needs-SR", "sr-playtest"}
 OK_CONCLUSIONS = {"SUCCESS", "SKIPPED", "NEUTRAL"}
-REQUIRED_CHECKS = {"no-attribution"}
+REQUIRED_CHECKS = {"build-test", "no-attribution"}
 # GitHub copies Co-Authored-By trailers from a PR's commits into the squash commit.
 CO_AUTHOR_RE = re.compile(r"^\s*co-authored-by\s*:", re.IGNORECASE | re.MULTILINE)
 BODY_ATTRIBUTION_RE = re.compile(r"generated with \[?claude|co-authored-by\s*:", re.IGNORECASE)
@@ -114,7 +114,7 @@ def check_pr(pr: str) -> None:
 
     checks = info.get("statusCheckRollup") or []
     if not checks:
-        block(f"PR #{pr} has no CI checks yet.")
+        block(f"PR #{pr} has no CI checks on its head commit. Start CI: `gh pr ready {pr} --undo && gh pr ready {pr}`.")
     names = set()
     for check in checks:
         name = check.get("name") or check.get("context") or ""
@@ -124,7 +124,7 @@ def check_pr(pr: str) -> None:
             block(f"CI check `{name}` is {state}.")
     missing = REQUIRED_CHECKS - names
     if missing:
-        block(f"PR #{pr} is missing required check(s): {', '.join(sorted(missing))}.")
+        block(f"PR #{pr} is missing required check(s) on its head commit: {', '.join(sorted(missing))}. Start CI: `gh pr ready {pr} --undo && gh pr ready {pr}`.")
 
     head = info["headRefOid"]
     verdicts = [c for c in info.get("comments", []) if c.get("body", "").lstrip().startswith("## pr-reviewer:")]

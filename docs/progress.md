@@ -7,6 +7,12 @@ Newest entry on top.
 - M7.5 is merged. M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
 - A new `/run-milestone M7` chat first waits for the game's M6 to finish or stall (see the entry below), so it can be started early.
 
+## 2026-12-16: Repo public, CI once per review round
+
+- GitHub Actions stopped starting jobs on SR's account (billing or spending limit), as it did for the game repo. SR made this repo public on 2026-12-16 (free Actions), after a scan of the full history found no secrets: only the CI database container's `postgres` password and placeholders.
+- Same CI rules as the game repo (`ashgate-game` PRs #193 and #196): `ci.yml` runs on PR opened, reopened and ready for review, on pushes to `dev` and `main`, and by hand; no longer on every PR push. After a later push, start it with `gh pr ready <n> --undo && gh pr ready <n>` before `pr-reviewer`. `Attribution` still runs on every push and body edit.
+- The merge hook now requires `build-test` on the head commit as well as `no-attribution`: with `Attribution` running on every push, a head commit is never without checks, so the old "no checks" test alone would let a merge through without a build. Updated to match: `CLAUDE.md` (Merging), the `run-milestone` skill, the `pr-reviewer` agent, `.claude/settings.json`.
+
 ## 2026-12-13: A milestone run waits for the game's previous milestone
 
 - SR decided (2026-12-13) that a milestone chat can be started while the previous milestone is still running, and waits on its own. The rule is in `.claude/skills/run-milestone/SKILL.md`, "Before step 0". The game repo has the same rule (`ashgate-game` PR #147).
