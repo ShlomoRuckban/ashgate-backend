@@ -7,6 +7,10 @@ Newest entry on top.
 - M7.5 is merged. M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
 - A new `/run-milestone M7` chat first waits for the game's M6 to finish or stall (see the entry below), so it can be started early.
 
+## 2026-12-16: The chat that creates a worktree removes it
+
+- SR decided (2026-12-16) that the chat that creates a worktree, itself or through an agent, removes it once its PR is merged (or once a throwaway one is no longer needed), with its task branch and the agent's `worktree-agent-<id>` branch. Worker worktrees had never been removed, and about 70 piled up in the game repo. The rule is in `CLAUDE.md` ("Rules", "Worktrees") and in `.claude/skills/run-milestone/SKILL.md` (after each merge, and at the stopping point). The game repo has the same rule (`ashgate-game` PR #202).
+
 ## 2026-12-13: A milestone run waits for the game's previous milestone
 
 - SR decided (2026-12-13) that a milestone chat can be started while the previous milestone is still running, and waits on its own. The rule is in `.claude/skills/run-milestone/SKILL.md`, "Before step 0". The game repo has the same rule (`ashgate-game` PR #147).
