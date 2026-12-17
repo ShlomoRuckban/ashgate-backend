@@ -151,6 +151,8 @@ public sealed class SkillStateTests(PostgresFixture postgres) : IClassFixture<Po
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":0,"modifiers":[]}],"skillbar":[],"version":V}""", "skills[0].rank")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":11,"modifiers":[]}],"skillbar":[],"version":V}""", "skills[0].rank")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":1,"modifiers":["x","y"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
+    [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":1,"modifiers":["x"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
+    [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["x","y","z"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["x","x"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["Bad"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["r2"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
@@ -222,8 +224,8 @@ public sealed class SkillStateTests(PostgresFixture postgres) : IClassFixture<Po
             advancedClass = (string?)null,
             skills = new[]
             {
-                new { skillId = longId, rank = SkillLimits.MaxRank, modifiers = Enumerable.Range(0, SkillLimits.MaxRank).Select(i => $"m{i}x").ToArray() },
-                new { skillId = "r", rank = 1, modifiers = new[] { new string('m', SkillLimits.IdMaxLength) } },
+                new { skillId = longId, rank = SkillLimits.MaxRank, modifiers = Enumerable.Range(0, SkillLimits.MaxRank - 1).Select(i => $"m{i}x").ToArray() },
+                new { skillId = "r", rank = 2, modifiers = new[] { new string('m', SkillLimits.IdMaxLength) } },
             },
             skillbar = Array.Empty<object>(),
             version = character.Version,

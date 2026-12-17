@@ -138,13 +138,13 @@ The stored state is what the game's `SkillTree` and `Skillbar` (`src/Ashgate.Com
 - **Skill points are derived, not stored:** points earned come from the level (`LevelTuning.SkillPointsAt`, game data) and points spent from the learned ranks (`SkillTree.PointsSpent`). Storing them would be a second copy that can disagree with the level and the ranks. The backend has no game data, so the game server checks spending against earned points, as it checks the tree rules (level gates, prerequisites, sections, milestones; game M8 makes `Unlock`, `RankUp` and `ChooseBranch` authority-checked commands).
 
 Endpoints (additive to contract `v1`):
-- `GET /characters/{id}/skills`: the owner or a game server, like `GET /characters/{id}`. Returns `advancedClass`, `skills`, `skillbar` (9 entries, `null` for empty) and the character's `version`. A new character has the basic set unknown to the backend, so it reads as no skills, an empty bar and no advanced class; the game server fills it on first load.
+- `GET /characters/{id}/skills`: the owner or a game server, like `GET /characters/{id}`. Returns `advancedClass`, `skills`, `skillbar` (the filled slots as `{slot, skillId}`, slot 1 to 9; a slot not listed is empty) and the character's `version`. A new character has the basic set unknown to the backend, so it reads as no skills, an empty bar and no advanced class; the game server fills it on first load.
 - `PUT /characters/{id}/skills`, server only: replaces the whole skill state, with the character's `version` as in `PUT /characters/{id}/progress` (409 if it changed). The two writes share the version, so a skill write and a progress write can't overwrite each other unseen.
 
 The backend checks basic invariants only (`backend.md`), each a 400 problem naming the field:
-- Skill ids and modifier ids use the game's id rules (`SkillData.IdPattern`, `ModifierIdPattern`), at most 64 characters; no skill twice; no modifier twice on one skill; at most one modifier per rank (a milestone pick needs that rank reached).
+- Skill ids and modifier ids use the game's id rules (`SkillData.IdPattern`, `ModifierIdPattern`), at most 64 characters; no skill twice; no modifier twice on one skill; at most rank − 1 modifiers (the game's milestones are at ranks 2 and up, one pick each, and a pick needs its rank reached).
 - Rank 1 to 10. At most 64 learned skills (working assumption: bounds the request; the Warrior has 13 skills, 19 with M5.5e and M5.6b).
-- Exactly 9 slots; each slot empty or a skill in the learned list; no skill in two slots.
+- At most 9 filled slots, each slot 1 to 9 and listed once, each skill in the learned list and in one slot only.
 - The advanced class is `BranchA`, `BranchB` or null (exact case); not null needs the stored level at least 10 (design.md, Leveling), else 422.
 - A progress write that sets the level below 10 while an advanced class is stored is refused with 422 (the game's level-down clears the branch first, `SkillTree.KeepBranchFor`). The database enforces the level rule with a check constraint.
 - The backend doesn't enforce that the choice is final: game servers may change or clear it (the game's dev console `ChangeBranch`, and Dev "edit characters" later). Finality is a game rule.

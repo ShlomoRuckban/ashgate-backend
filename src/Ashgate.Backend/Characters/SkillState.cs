@@ -96,9 +96,10 @@ public static partial class SkillLimits
             errors[$"{key}.modifiers"] = ["Expected an array of modifier ids."];
             return;
         }
-        if (skill.Modifiers.Length > Math.Max(0, skill.Rank))
+        // The game's milestones sit at ranks 2 and up, one pick each, and a pick needs its rank reached.
+        if (skill.Modifiers.Length > Math.Max(0, skill.Rank - 1))
         {
-            errors[$"{key}.modifiers"] = ["At most one modifier per rank: a pick needs its milestone rank reached."];
+            errors[$"{key}.modifiers"] = ["At most rank - 1 modifiers: one pick per reached milestone, and milestones start at rank 2."];
             return;
         }
         if (skill.Modifiers.Any(m => !IsModifierId(m)))
