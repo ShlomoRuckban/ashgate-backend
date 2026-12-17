@@ -394,12 +394,13 @@ public sealed class SkillStateTests(PostgresFixture postgres) : IClassFixture<Po
         {
             var character = (await NewOwnedCharacterAsync(client)).Character;
 
-            // Each write learns a different skill, so a lost update or a mix of two writes would show in the rows.
+            // Every write inserts the same skill row at its own rank, so two writes racing on its key, or a mix of two
+            // writes, would show.
             var responses = await Task.WhenAll(Enumerable.Range(1, 8).Select(i => WriteSkillsAsync(client, character.Id, new
             {
                 advancedClass = (string?)null,
-                skills = new[] { new { skillId = $"skill_{i}", rank = 1, modifiers = Array.Empty<string>() } },
-                skillbar = new[] { new { slot = i, skillId = $"skill_{i}" } },
+                skills = new[] { new { skillId = "warrior.launcher", rank = i, modifiers = Array.Empty<string>() } },
+                skillbar = new[] { new { slot = i, skillId = "warrior.launcher" } },
                 version = character.Version,
             }, ServerKey)));
 
@@ -407,7 +408,8 @@ public sealed class SkillStateTests(PostgresFixture postgres) : IClassFixture<Po
             Assert.All(responses.Where(r => r != winner), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
             var written = (await winner.Content.ReadFromJsonAsync<SkillStateResponse>())!;
             var stored = await StoredStateAsync(factory, character.Id);
-            Assert.Equal(written.Skills.Single().SkillId, Assert.Single(stored.Skills).SkillId);
+            Assert.Equal(written.Skills.Single().Rank, Assert.Single(stored.Skills).Rank);
+            Assert.Equal(written.Skillbar.Single().Slot, Array.FindIndex(stored.Character.Skillbar, id => id is not null) + 1);
             Assert.Equal(written.Version, stored.Character.Version);
         }
     }
