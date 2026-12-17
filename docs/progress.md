@@ -18,6 +18,7 @@ Newest entry on top.
 - Modifier picks are bounded by rank − 1: the game drops milestones below rank 2 (`SkillData` sanitize), one pick per milestone. The tree rules beyond that (which modifiers exist, at which rank) stay with game servers.
 - Skill writes lock the character row (`FOR UPDATE`) before the version check; without it two parallel writes inserting the same skill could hit the primary key and give a 500 instead of a 409 (shown red-first by the parallel test).
 - `EnumSchemas` now handles nullable enums: an inline nullable enum lists its names plus `null` with `type: ["null", "string"]`. The `AdvancedBranch` component lists `null` too, since it's built from the nullable property; harmless where it's used (only `advancedClass`).
+- From the game's M7.4 chat (comment on #9): the plan's M7.4 entry now points to the game repo's refinement (hand-written client, conformance test against a copy of the contract). Its other finding is left for a follow-up: a first `POST /auth/dev-login` returns `account.createdAt` with 100 ns precision, while `GET /accounts/me` reads it back cut to microseconds (characters already truncate on create).
 - `CharacterResponse.advancedClass` stays a plain nullable string in the contract (v1 shipped it so); its values are the `AdvancedBranch` names.
 
 ## 2026-12-16: Repo public, CI once per review round

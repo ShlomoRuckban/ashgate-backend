@@ -120,6 +120,7 @@ Gate: none
 
 - A client in the game repo for contract `v1`: dev login and character reads for the game client, progress writes for game-server code. Whether it's generated or hand-written is decided in the task.
 - The chat that starts it refines it against the game repo's state at that time.
+- Refined in the game repo: `ashgate-game/docs/plan/M7-backend.md` (added by the M7.4 PR, game #38) has its acceptance criteria. Decided there: the client is hand-written, not generated, with a conformance test against a copy of this repo's `contract/openapi.json` (`ashgate-game/contract/backend-openapi-v1.json`, refreshed by `tools/sync-backend-contract.sh`). When the contract changes (M7.3b, M7.3c), the game refreshes its copy; nothing else is needed here.
 
 ## M7.3b: Skill tree, skillbar and advanced class
 
