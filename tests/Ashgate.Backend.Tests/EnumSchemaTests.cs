@@ -12,6 +12,7 @@ public sealed class EnumSchemaTests
     {
         Assert.True(EnumSchemas.UsesExactNames(typeof(CharacterClass)));
         Assert.True(EnumSchemas.UsesExactNames(typeof(AccountRole)));
+        Assert.True(EnumSchemas.UsesExactNames(typeof(AdvancedBranch)));
         Assert.False(EnumSchemas.UsesExactNames(typeof(PlainEnum)));
         Assert.False(EnumSchemas.UsesExactNames(typeof(StringEnum)));
         Assert.False(EnumSchemas.UsesExactNames(typeof(string)));

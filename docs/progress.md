@@ -4,8 +4,22 @@ Newest entry on top.
 
 ## Next up
 
-- M7.5 is merged. M7.4 (game repo, issue #38) can start: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b and M7.3c wait on game M5 and M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
+- M7.5 is merged. M7.4 (game repo, issue #38) is running: it calls `PUT /characters/{id}/progress` with `X-Game-Server-Key` and sends back the `version` it read. M7.3b adds `GET`/`PUT /characters/{id}/skills` (entry below). M7.3c waits on game M6. The M7 release PR comes after M7.3c. See `docs/plan/M7-backend.md`.
 - A new `/run-milestone M7` chat first waits for the game's M6 to finish or stall (see the entry below), so it can be started early.
+
+## 2026-12-18: M7.3b Skill tree, skillbar and advanced class
+
+- Refined the plan's M7.3b outline against the game's `dev` at 240600f (M5.1 to M5.5 merged) and wrote its acceptance criteria into `docs/plan/M7-backend.md`. The open game PRs M5.5e (#210) and M5.6b (#211) add skill data and runtime fields (Wrath, buff damage), not stored state.
+- **Stored:** learned skills (skill id, rank 1 to 10, modifier ids) in a new `CharacterSkills` table; the skillbar as a 9-entry `text[]` on `Characters`; the branch in the existing `AdvancedClass` column, now `BranchA` or `BranchB` (the game's `SkillSection`; the display names are game data).
+- **Decision: skill points are derived, not stored.** Earned points come from the level and the game's level data, spent points from the learned ranks. A stored copy could disagree with both, and the backend has no game data to check spending, so game servers check it with the tree rules.
+- **Decision: the backend doesn't make the branch choice final.** Game servers may change or clear it (the game's dev console `ChangeBranch`). Finality is a game rule, like the other tree rules.
+- **Decision: the skillbar goes over the API as a list of filled slots** (`{slot, skillId}`) rather than 9 entries with nulls: OpenAPI can't show nullable array items from C# here, and it matches the game's `Skillbar.Assign(slot, skillId)`.
+- **Level rule:** an advanced class needs level 10, checked on skill writes (422) and on progress writes that would go below 10 with one stored (422; the game clears the branch first, `SkillTree.KeepBranchFor`). A check constraint enforces it in the database too.
+- Modifier picks are bounded by rank − 1: the game drops milestones below rank 2 (`SkillData` sanitize), one pick per milestone. The tree rules beyond that (which modifiers exist, at which rank) stay with game servers.
+- Skill writes lock the character row (`FOR UPDATE`) before the version check; without it two parallel writes inserting the same skill could hit the primary key and give a 500 instead of a 409 (shown red-first by the parallel test).
+- `EnumSchemas` now handles nullable enums: an inline nullable enum lists its names plus `null` with `type: ["null", "string"]`. The `AdvancedBranch` component lists `null` too, since it's built from the nullable property; harmless where it's used (only `advancedClass`).
+- From the game's M7.4 chat (comment on #9): the plan's M7.4 entry now points to the game repo's refinement (hand-written client, conformance test against a copy of the contract). Its other finding is left for a follow-up: a first `POST /auth/dev-login` returns `account.createdAt` with 100 ns precision, while `GET /accounts/me` reads it back cut to microseconds (characters already truncate on create).
+- `CharacterResponse.advancedClass` stays a plain nullable string in the contract (v1 shipped it so); its values are the `AdvancedBranch` names.
 
 ## 2026-12-16: Repo public, CI once per review round
 

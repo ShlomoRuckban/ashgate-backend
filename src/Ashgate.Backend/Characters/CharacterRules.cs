@@ -10,6 +10,14 @@ public enum CharacterClass
     Warrior,
 }
 
+// The game's advanced branches (SkillSection.BranchA and BranchB); their display names are game data.
+[JsonConverter(typeof(ExactNameEnumConverter<AdvancedBranch>))]
+public enum AdvancedBranch
+{
+    BranchA,
+    BranchB,
+}
+
 // Character names: 3 to 12 characters, ASCII letters, digits and '_', unique across all characters ignoring case.
 public static class CharacterNames
 {
@@ -27,6 +35,9 @@ public static class CharacterLimits
     public const int MinLevel = 1;
     public const int MaxLevel = 20;
     public const int ClassMaxLength = 32;
+
+    // design.md, Leveling: the advanced class is chosen at level 10, and a character below it has none.
+    public const int AdvancedClassLevel = 10;
 }
 
 // Bound from the "Characters" section when first resolved, after the host is built, so test overrides apply.
