@@ -34,16 +34,19 @@ public sealed class ExactNameEnumConverter<T> : JsonConverter<T> where T : struc
 
 public static class EnumSchemas
 {
-    // Enums read with ExactNameEnumConverter go in the contract as a string enum of their names, since the converter
-    // carries no schema of its own. Other enums keep the schema their own converter gives.
+    // Enums read with ExactNameEnumConverter go in the contract as a string enum of their names (and null when the
+    // property is nullable), since the converter carries no schema of its own. Other enums keep their converter's schema.
     public static void AddEnumNameSchemas(this OpenApiOptions options) =>
         options.AddSchemaTransformer((schema, context, _) =>
         {
-            var type = context.JsonTypeInfo.Type;
-            if (UsesExactNames(type) && schema is OpenApiSchema concrete)
+            // A nullable enum is either a oneOf of null and the enum's own schema (left as is), or one inline schema.
+            var underlying = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type);
+            var type = underlying ?? context.JsonTypeInfo.Type;
+            if (UsesExactNames(type) && schema is OpenApiSchema { OneOf: null or { Count: 0 } } concrete)
             {
-                concrete.Type = JsonSchemaType.String;
-                concrete.Enum = Enum.GetNames(type).Select(n => (JsonNode)JsonValue.Create(n)).ToList();
+                var names = Enum.GetNames(type).Select(n => (JsonNode?)JsonValue.Create(n));
+                concrete.Type = underlying is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+                concrete.Enum = (underlying is null ? names : names.Append(null)).ToList()!;
             }
             return Task.CompletedTask;
         });

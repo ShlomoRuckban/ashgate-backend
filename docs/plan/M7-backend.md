@@ -85,7 +85,7 @@ Acceptance: tests for every endpoint and role (Player, Moderator and Dev get 403
 Depends on: M7.1b  
 Gate: none
 
-- Characters table: owning account, name, class (`Warrior` only for now), advanced class (stays empty in M7; M7.3b writes it), level (1 to 20), XP (0 or more), currency (0 or more), created time.
+- Characters table: owning account, name, class (`Warrior` only for now), advanced class (stays empty until M7.3b writes it), level (1 to 20), XP (0 or more), currency (0 or more), created time.
 - **An account can have several characters** (SR, 2026-12-12). The maximum comes from configuration, default 4 (SR, 2026-12-12).
 - **Character names are unique across all characters** (SR, 2026-12-12): no two characters share a name, even on different accounts. 3 to 12 characters long, letters, digits and `_` (SR, 2026-12-12). Names count as the same ignoring case (`Bob` and `bob` clash), and a deleted character's name becomes free again (SR, 2026-12-12).
 - Player endpoints for the player's own characters only: `GET /characters` lists them, `POST /characters` creates one at level 1 with no progress, `DELETE /characters/{id}` deletes one. `GET /characters/{id}` for the owner. Game servers get read access in M7.5.
@@ -121,13 +121,42 @@ Gate: none
 - A client in the game repo for contract `v1`: dev login and character reads for the game client, progress writes for game-server code. Whether it's generated or hand-written is decided in the task.
 - The chat that starts it refines it against the game repo's state at that time.
 
-## M7.3b: Skill tree, skillbar and advanced class (outline)
+## M7.3b: Skill tree, skillbar and advanced class
 
 Depends on: M7.5, game M5.1, M5.3, M5.4, M5.5  
 Gate: none
 
 - Store per character: unlocked skills and ranks, milestone modifier choices, the 9 equipped skills, and the advanced class chosen at level 10 (rejected below level 10). Writes are server-only. Shapes come from game M5.
 - Decide here whether skill points are stored or derived from level (design.md: levels give skill points).
+
+Refined from the game's `dev` at 240600f (2026-12-18), after M5.1 to M5.5; the open M5.5e (#210) and M5.6b (#211) add skill data and runtime state only, not stored state.
+
+The stored state is what the game's `SkillTree` and `Skillbar` (`src/Ashgate.Combat/Skills/`) hold for one player:
+- **Learned skills:** a list of `LearnedSkill` records: skill id (`warrior.launcher`), rank (1 to `SkillData.RankCap`, 10), and the chosen modifier ids (one per reached milestone). The list holds every learned skill, the basic set included.
+- **Skillbar:** 9 slots (keys 1 to 9), each empty or a learned skill's id, a skill in at most one slot.
+- **Advanced class:** the chosen branch, `BranchA` or `BranchB` (the game's `SkillSection`; the branch names like "Holdfast" are display data in the game's tree file), or none. Stored in the existing `AdvancedClass` column.
+- **Skill points are derived, not stored:** points earned come from the level (`LevelTuning.SkillPointsAt`, game data) and points spent from the learned ranks (`SkillTree.PointsSpent`). Storing them would be a second copy that can disagree with the level and the ranks. The backend has no game data, so the game server checks spending against earned points, as it checks the tree rules (level gates, prerequisites, sections, milestones; game M8 makes `Unlock`, `RankUp` and `ChooseBranch` authority-checked commands).
+
+Endpoints (additive to contract `v1`):
+- `GET /characters/{id}/skills`: the owner or a game server, like `GET /characters/{id}`. Returns `advancedClass`, `skills`, `skillbar` (9 entries, `null` for empty) and the character's `version`. A new character has the basic set unknown to the backend, so it reads as no skills, an empty bar and no advanced class; the game server fills it on first load.
+- `PUT /characters/{id}/skills`, server only: replaces the whole skill state, with the character's `version` as in `PUT /characters/{id}/progress` (409 if it changed). The two writes share the version, so a skill write and a progress write can't overwrite each other unseen.
+
+The backend checks basic invariants only (`backend.md`), each a 400 problem naming the field:
+- Skill ids and modifier ids use the game's id rules (`SkillData.IdPattern`, `ModifierIdPattern`), at most 64 characters; no skill twice; no modifier twice on one skill; at most one modifier per rank (a milestone pick needs that rank reached).
+- Rank 1 to 10. At most 64 learned skills (working assumption: bounds the request; the Warrior has 13 skills, 19 with M5.5e and M5.6b).
+- Exactly 9 slots; each slot empty or a skill in the learned list; no skill in two slots.
+- The advanced class is `BranchA`, `BranchB` or null (exact case); not null needs the stored level at least 10 (design.md, Leveling), else 422.
+- A progress write that sets the level below 10 while an advanced class is stored is refused with 422 (the game's level-down clears the branch first, `SkillTree.KeepBranchFor`). The database enforces the level rule with a check constraint.
+- The backend doesn't enforce that the choice is final: game servers may change or clear it (the game's dev console `ChangeBranch`, and Dev "edit characters" later). Finality is a game rule.
+
+Acceptance:
+- A server writes a skill state (skills with ranks and picks, a bar with gaps, a branch at level 10) and both the server and the owning player read it back the same; another account's player gets 404.
+- Skill write with no auth returns 401, with a player session 403; it's in the server-only allowlist test.
+- Each invariant above has a failing case that returns 400 (or 422) and changes nothing; a stale version returns 409.
+- An advanced class below level 10 is refused, and so is a progress write to below level 10 with one stored.
+- A skill write changes the version a progress write must send, and the other way round.
+- Deleting a character deletes its skill state.
+- The contract is updated, additively; the PR says what the game-side client (M7.4) needs.
 
 ## M7.3c: Inventory, equipment, enhancement and runes (outline)
 

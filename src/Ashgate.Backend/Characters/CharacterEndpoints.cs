@@ -34,7 +34,8 @@ public static class CharacterEndpoints
             .WithJsonBody<ProgressRequest>()
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
     }
 
     private static async Task<Ok<CharacterResponse[]>> List(HttpContext http, AshgateDbContext db, CancellationToken ct)
@@ -157,6 +158,13 @@ public static class CharacterEndpoints
         {
             return StaleVersion();
         }
+        if (character.AdvancedClass is not null && request.Level < CharacterLimits.AdvancedClassLevel)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "Level too low for the advanced class.",
+                detail: $"The character has an advanced class, which needs level {CharacterLimits.AdvancedClassLevel} or more. Clear it with a skill write first.");
+        }
         character.Level = request.Level;
         character.Xp = request.Xp;
         character.Currency = request.Currency;
@@ -192,7 +200,7 @@ public static class CharacterEndpoints
         return errors;
     }
 
-    private static ProblemHttpResult StaleVersion() => TypedResults.Problem(
+    internal static ProblemHttpResult StaleVersion() => TypedResults.Problem(
         statusCode: StatusCodes.Status409Conflict,
         title: "Character changed.",
         detail: "The character was written or deleted since this version was read. Read it again and retry.");
@@ -208,12 +216,13 @@ public static class CharacterEndpoints
 // Both fields must be present (JsonRequired); a null or missing value is a 400. A null name passes binding and fails validation.
 public sealed record CreateCharacterRequest([property: JsonRequired] string Name, [property: JsonRequired] CharacterClass Class);
 
-// Version changes with every write of the character; progress writes send back the one they read.
+// Version changes with every write of the character; progress and skill writes send back the one they read.
+// AdvancedClass is an AdvancedBranch name (BranchA, BranchB) or null; a plain string here since contract v1 shipped it so.
 public sealed record CharacterResponse(
     Guid Id, string Name, CharacterClass Class, string? AdvancedClass, int Level, long Xp, long Currency, DateTimeOffset CreatedAt, uint Version)
 {
     public static CharacterResponse From(Character c) =>
-        new(c.Id, c.Name, c.Class, c.AdvancedClass, c.Level, c.Xp, c.Currency, c.CreatedAt, c.Version);
+        new(c.Id, c.Name, c.Class, c.AdvancedClass?.ToString(), c.Level, c.Xp, c.Currency, c.CreatedAt, c.Version);
 }
 
 // Every field is required. Numbers in strings are refused by the app's strict JSON number handling (Program.cs).

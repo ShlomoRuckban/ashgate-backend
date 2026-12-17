@@ -18,8 +18,11 @@ public sealed class Character
 
     public CharacterClass Class { get; set; }
 
-    // Chosen at level 10; stays null until the skill tree task writes it.
-    public string? AdvancedClass { get; set; }
+    // The game's chosen branch; null before the choice. Needs level 10 or more (a check constraint).
+    public AdvancedBranch? AdvancedClass { get; set; }
+
+    // Skillbar slots 1 to 9 at indexes 0 to 8; null is an empty slot.
+    public string?[] Skillbar { get; set; } = new string?[SkillLimits.SlotCount];
 
     public int Level { get; set; }
 

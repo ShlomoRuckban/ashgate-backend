@@ -54,6 +54,7 @@ app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok", "ashgate-ba
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapCharacterEndpoints();
+app.MapSkillEndpoints();
 
 app.Run();
 
