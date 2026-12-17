@@ -156,6 +156,7 @@ public sealed class SkillStateTests(PostgresFixture postgres) : IClassFixture<Po
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["x","x"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["Bad"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["r2"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
+    [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":["mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"]}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[{"skillId":"a","rank":3,"modifiers":null}],"skillbar":[],"version":V}""", "skills[0].modifiers")]
     [InlineData("""{"advancedClass":null,"skills":[null],"skillbar":[],"version":V}""", "skills[0]")]
     [InlineData("""{"advancedClass":null,"skills":null,"skillbar":[],"version":V}""", "skills")]
@@ -240,6 +241,9 @@ public sealed class SkillStateTests(PostgresFixture postgres) : IClassFixture<Po
             version = (await ReadVersionAsync(client, character.Id)),
         }, ServerKey);
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        using var problem = JsonDocument.Parse(await tooLong.Content.ReadAsStringAsync());
+        Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("skills[0].skillId", out _), problem.RootElement.ToString());
+        Assert.Equal(longId, Assert.Single((await StoredStateAsync(factory, character.Id)).Skills, s => s.SkillId.Length > 1).SkillId);
     }
 
     [Fact]

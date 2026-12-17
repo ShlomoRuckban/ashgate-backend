@@ -15,7 +15,7 @@ public static partial class SkillLimits
 
     public const int IdMaxLength = 64;
 
-    // Bounds the request; the Warrior has 13 skills in the game today.
+    // Bounds the stored rows per character; the Warrior has 13 skills in the game today.
     public const int MaxSkills = 64;
 
     // The game's SkillData.IdPattern: dot-separated lowercase parts, none of them like "r2" or "h1".
@@ -97,7 +97,7 @@ public static partial class SkillLimits
             return;
         }
         // The game's milestones sit at ranks 2 and up, one pick each, and a pick needs its rank reached.
-        if (skill.Modifiers.Length > Math.Max(0, skill.Rank - 1))
+        if (skill.Modifiers.Length > Math.Clamp(skill.Rank, 1, MaxRank) - 1)
         {
             errors[$"{key}.modifiers"] = ["At most rank - 1 modifiers: one pick per reached milestone, and milestones start at rank 2."];
             return;
