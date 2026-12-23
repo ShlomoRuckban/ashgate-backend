@@ -81,7 +81,7 @@ namespace Ashgate.Backend.Data.Migrations
                     table.CheckConstraint("CK_CharacterItems_Count", "\"Count\" BETWEEN 1 AND 9999");
                     table.CheckConstraint("CK_CharacterItems_EquipmentSlot", "\"EquipmentSlot\" IS NULL OR \"Count\" = 1");
                     table.CheckConstraint("CK_CharacterItems_InventorySlot", "\"InventorySlot\" BETWEEN 0 AND 499");
-                    table.CheckConstraint("CK_CharacterItems_ItemId", "\"ItemId\" >= 1");
+                    table.CheckConstraint("CK_CharacterItems_ItemId", "\"ItemId\" BETWEEN 1 AND 9007199254740991");
                     table.CheckConstraint("CK_CharacterItems_Level", "\"Level\" BETWEEN 0 AND 20");
                     table.CheckConstraint("CK_CharacterItems_Place", "num_nonnulls(\"InventorySlot\", \"EquipmentSlot\", \"RuneSlot\") = 1");
                     table.CheckConstraint("CK_CharacterItems_Rarity", "\"Rarity\" IN ('Common', 'Uncommon', 'Rare', 'Epic', 'Mythic')");

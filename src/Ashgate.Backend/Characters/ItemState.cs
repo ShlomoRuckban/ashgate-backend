@@ -41,6 +41,9 @@ public static partial class ItemLimits
     // Bounds the request; the game has no cap yet, and an S grade gives 4 chests.
     public const int MaxPendingChests = 100;
 
+    // 2^53 - 1: exact in every JSON client, and the next id (one more) can't overflow.
+    public const long MaxItemId = 9_007_199_254_740_991;
+
     // A chest rolls at most the inventory's slot count, so it fits an empty inventory.
     public const int MaxChestRows = InventorySlots;
 
@@ -121,9 +124,9 @@ public static partial class ItemLimits
             errors[key] = ["Expected an item object."];
             return;
         }
-        if (item.Id < 1)
+        if (item.Id is < 1 or > MaxItemId)
         {
-            errors[$"{key}.id"] = ["Item ids start at 1."];
+            errors[$"{key}.id"] = [$"Item ids are 1 to {MaxItemId}."];
         }
         else if (!ids.Add(item.Id))
         {

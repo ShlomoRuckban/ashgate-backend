@@ -136,14 +136,14 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var factory = await StartAsync();
         var client = factory.CreateClient();
-        var (token, character) = await NewOwnedCharacterAsync(client);
-        var body = FullState(character.Version);
+        var (token, character, before) = await CharacterWithItemsAsync(client);
+        var body = EmptyState(character.Version);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await WriteItemsAsync(client, character.Id, body)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await WriteItemsAsync(client, character.Id, body, serverKey: "wrong")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await WriteItemsAsync(client, character.Id, body, token: token)).StatusCode);
 
-        await AssertUnchangedAsync(factory, character.Id, character.Version);
+        await AssertUnchangedAsync(client, character.Id, before);
     }
 
     [Fact]
@@ -182,6 +182,8 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     [InlineData("""{"inventory":[{"slot":1,"item":@ITEM}],"equipment":[{"slot":"weapon","item":@ITEM}],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "equipment[0].item.id")]
     [InlineData("""{"inventory":[{"slot":1,"item":@ITEM}],"equipment":[],"runeBoard":[{"slot":0,"item":@ITEM}],"pendingChests":[],"enhancementRng":null,"version":V}""", "runeBoard[0].item.id")]
     [InlineData("""{"inventory":[{"slot":0,"item":{"id":0,"definitionId":"gear.a","rarity":"Common","level":0,"count":1}}],"equipment":[],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "inventory[0].item.id")]
+    [InlineData("""{"inventory":[{"slot":0,"item":{"id":9007199254740992,"definitionId":"gear.a","rarity":"Common","level":0,"count":1}}],"equipment":[],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "inventory[0].item.id")]
+    [InlineData("""{"inventory":[],"equipment":[{"slot":"head","item":{"id":9223372036854775807,"definitionId":"gear.a","rarity":"Common","level":0,"count":1}}],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "equipment[0].item.id")]
     [InlineData("""{"inventory":[{"slot":0,"item":{"id":-5,"definitionId":"gear.a","rarity":"Common","level":0,"count":1}}],"equipment":[],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "inventory[0].item.id")]
     [InlineData("""{"inventory":[{"slot":0,"item":{"id":1,"definitionId":"Gear.A","rarity":"Common","level":0,"count":1}}],"equipment":[],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "inventory[0].item.definitionId")]
     [InlineData("""{"inventory":[{"slot":0,"item":{"id":1,"definitionId":"gear..a","rarity":"Common","level":0,"count":1}}],"equipment":[],"runeBoard":[],"pendingChests":[],"enhancementRng":null,"version":V}""", "inventory[0].item.definitionId")]
@@ -231,7 +233,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var factory = await StartAsync();
         var client = factory.CreateClient();
-        var character = (await NewOwnedCharacterAsync(client)).Character;
+        var (_, character, before) = await CharacterWithItemsAsync(client);
         var json = body
             .Replace("@ITEM", """{"id":1,"definitionId":"gear.a","rarity":"Common","level":0,"count":1}""")
             .Replace("V", character.Version.ToString());
@@ -242,7 +244,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty(errorKey, out _), $"no '{errorKey}' error in {problem.RootElement}");
-        await AssertUnchangedAsync(factory, character.Id, character.Version);
+        await AssertUnchangedAsync(client, character.Id, before);
     }
 
     [Fact]
@@ -287,7 +289,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var factory = await StartAsync();
         var client = factory.CreateClient();
-        var character = (await NewOwnedCharacterAsync(client)).Character;
+        var (_, character, before) = await CharacterWithItemsAsync(client);
         object[] None() => [];
         var body = new
         {
@@ -324,7 +326,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty(key, out _), $"no '{key}' error in {problem.RootElement}");
-        await AssertUnchangedAsync(factory, character.Id, character.Version);
+        await AssertUnchangedAsync(client, character.Id, before);
     }
 
     [Fact]
@@ -332,13 +334,13 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var factory = await StartAsync();
         var client = factory.CreateClient();
-        var character = (await NewOwnedCharacterAsync(client)).Character;
+        var (_, character, before) = await CharacterWithItemsAsync(client);
 
         var response = await WriteRawItemsAsync(client, character.Id, "inventory=1", "text/plain");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        await AssertUnchangedAsync(factory, character.Id, character.Version);
+        await AssertUnchangedAsync(client, character.Id, before);
     }
 
     [Fact]
@@ -360,6 +362,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         await Refused("CK_CharacterItems_Level", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"InventorySlot\") VALUES ({id}, 1, 'gear.a', 'Common', 21, 1, 0)");
         await Refused("CK_CharacterItems_Count", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"InventorySlot\") VALUES ({id}, 1, 'gear.a', 'Common', 0, 0, 0)");
         await Refused("CK_CharacterItems_ItemId", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"InventorySlot\") VALUES ({id}, 0, 'gear.a', 'Common', 0, 1, 0)");
+        await Refused("CK_CharacterItems_ItemId", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"InventorySlot\") VALUES ({id}, {ItemLimits.MaxItemId + 1}, 'gear.a', 'Common', 0, 1, 0)");
         await Refused("CK_CharacterItems_Rarity", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"InventorySlot\") VALUES ({id}, 1, 'gear.a', 'Legendary', 0, 1, 0)");
         await Refused("CK_CharacterItems_Place", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\") VALUES ({id}, 1, 'gear.a', 'Common', 0, 1)");
         await Refused("CK_CharacterItems_Place", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"InventorySlot\", \"RuneSlot\") VALUES ({id}, 1, 'gear.a', 'Common', 0, 1, 0, 0)");
@@ -730,9 +733,24 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         return (character, items, chests);
     }
 
-    private static async Task AssertUnchangedAsync(BackendFactory factory, Guid id, uint version)
+    // A character holding FullState, and its whole item state as a game server reads it.
+    private static async Task<(string Token, CharacterResponse Character, string Before)> CharacterWithItemsAsync(HttpClient client)
     {
-        var stored = await StoredStateAsync(factory, id);
-        Assert.Equal(version, stored.Character.Version);
+        var (token, character) = await NewOwnedCharacterAsync(client);
+        var written = await WriteItemsAsync(client, character.Id, FullState(character.Version), ServerKey);
+        Assert.Equal(HttpStatusCode.OK, written.StatusCode);
+        var version = (await written.Content.ReadFromJsonAsync<ItemStateResponse>())!.Version;
+        return (token, character with { Version = version }, await ServerReadJsonAsync(client, character.Id));
     }
+
+    private static async Task<string> ServerReadJsonAsync(HttpClient client, Guid id)
+    {
+        var response = await ReadItemsAsync(client, id, serverKey: ServerKey);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    // The whole item state and the version, as a game server reads them.
+    private static async Task AssertUnchangedAsync(HttpClient client, Guid id, string before) =>
+        Assert.Equal(before, await ServerReadJsonAsync(client, id));
 }

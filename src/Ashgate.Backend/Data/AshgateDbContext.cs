@@ -76,7 +76,7 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
         {
             item.ToTable(t =>
             {
-                t.HasCheckConstraint("CK_CharacterItems_ItemId", "\"ItemId\" >= 1");
+                t.HasCheckConstraint("CK_CharacterItems_ItemId", $"\"ItemId\" BETWEEN 1 AND {ItemLimits.MaxItemId}");
                 t.HasCheckConstraint("CK_CharacterItems_Rarity", $"\"Rarity\" IN ({rarities})");
                 t.HasCheckConstraint("CK_CharacterItems_Level", $"\"Level\" BETWEEN 0 AND {ItemLimits.MaxLevel}");
                 t.HasCheckConstraint("CK_CharacterItems_Count", $"\"Count\" BETWEEN 1 AND {ItemLimits.MaxCount}");

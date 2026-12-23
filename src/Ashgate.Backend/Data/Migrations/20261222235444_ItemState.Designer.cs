@@ -238,7 +238,7 @@ namespace Ashgate.Backend.Data.Migrations
 
                             t.HasCheckConstraint("CK_CharacterItems_InventorySlot", "\"InventorySlot\" BETWEEN 0 AND 499");
 
-                            t.HasCheckConstraint("CK_CharacterItems_ItemId", "\"ItemId\" >= 1");
+                            t.HasCheckConstraint("CK_CharacterItems_ItemId", "\"ItemId\" BETWEEN 1 AND 9007199254740991");
 
                             t.HasCheckConstraint("CK_CharacterItems_Level", "\"Level\" BETWEEN 0 AND 20");
 
