@@ -79,6 +79,18 @@ namespace Ashgate.Backend.Data.Migrations
                     b.Property<long>("Currency")
                         .HasColumnType("bigint");
 
+                    b.Property<decimal?>("EnhancementRng0")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal?>("EnhancementRng1")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal?>("EnhancementRng2")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal?>("EnhancementRng3")
+                        .HasColumnType("numeric(20,0)");
+
                     b.Property<int>("Level")
                         .HasColumnType("integer");
 
@@ -120,11 +132,118 @@ namespace Ashgate.Backend.Data.Migrations
 
                             t.HasCheckConstraint("CK_Characters_Currency", "\"Currency\" >= 0");
 
+                            t.HasCheckConstraint("CK_Characters_EnhancementRng", "num_nulls(\"EnhancementRng0\", \"EnhancementRng1\", \"EnhancementRng2\", \"EnhancementRng3\") = 4 OR (num_nulls(\"EnhancementRng0\", \"EnhancementRng1\", \"EnhancementRng2\", \"EnhancementRng3\") = 0 AND (\"EnhancementRng0\" <> 0)::int + (\"EnhancementRng1\" <> 0)::int + (\"EnhancementRng2\" <> 0)::int + (\"EnhancementRng3\" <> 0)::int >= 2)");
+
                             t.HasCheckConstraint("CK_Characters_Level", "\"Level\" BETWEEN 1 AND 20");
 
                             t.HasCheckConstraint("CK_Characters_Skillbar", "cardinality(\"Skillbar\") = 9");
 
                             t.HasCheckConstraint("CK_Characters_Xp", "\"Xp\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Ashgate.Backend.Data.CharacterChestItem", b =>
+                {
+                    b.Property<Guid>("CharacterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Chest")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Row")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DefinitionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Rarity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("CharacterId", "Chest", "Row");
+
+                    b.ToTable("CharacterChestItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_CharacterChestItems_Chest", "\"Chest\" BETWEEN 0 AND 99");
+
+                            t.HasCheckConstraint("CK_CharacterChestItems_Count", "\"Count\" BETWEEN 1 AND 9999");
+
+                            t.HasCheckConstraint("CK_CharacterChestItems_Rarity", "\"Rarity\" IN ('Common', 'Uncommon', 'Rare', 'Epic', 'Mythic')");
+
+                            t.HasCheckConstraint("CK_CharacterChestItems_Row", "\"Row\" BETWEEN 0 AND 499");
+                        });
+                });
+
+            modelBuilder.Entity("Ashgate.Backend.Data.CharacterItem", b =>
+                {
+                    b.Property<Guid>("CharacterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DefinitionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("EquipmentSlot")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("InventorySlot")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Rarity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("RuneSlot")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CharacterId", "ItemId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("CharacterId", "EquipmentSlot")
+                        .IsUnique();
+
+                    b.HasIndex("CharacterId", "InventorySlot")
+                        .IsUnique();
+
+                    b.HasIndex("CharacterId", "RuneSlot")
+                        .IsUnique();
+
+                    b.ToTable("CharacterItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_CharacterItems_Count", "\"Count\" BETWEEN 1 AND 9999");
+
+                            t.HasCheckConstraint("CK_CharacterItems_EquipmentSlot", "\"EquipmentSlot\" IS NULL OR \"Count\" = 1");
+
+                            t.HasCheckConstraint("CK_CharacterItems_InventorySlot", "\"InventorySlot\" BETWEEN 0 AND 499");
+
+                            t.HasCheckConstraint("CK_CharacterItems_ItemId", "\"ItemId\" >= 1");
+
+                            t.HasCheckConstraint("CK_CharacterItems_Level", "\"Level\" BETWEEN 0 AND 20");
+
+                            t.HasCheckConstraint("CK_CharacterItems_Place", "num_nonnulls(\"InventorySlot\", \"EquipmentSlot\", \"RuneSlot\") = 1");
+
+                            t.HasCheckConstraint("CK_CharacterItems_Rarity", "\"Rarity\" IN ('Common', 'Uncommon', 'Rare', 'Epic', 'Mythic')");
+
+                            t.HasCheckConstraint("CK_CharacterItems_RuneSlot", "\"RuneSlot\" IS NULL OR (\"RuneSlot\" BETWEEN 0 AND 99 AND \"Count\" = 1 AND \"Level\" = 0)");
                         });
                 });
 
@@ -149,6 +268,24 @@ namespace Ashgate.Backend.Data.Migrations
                     b.ToTable("CharacterSkills", t =>
                         {
                             t.HasCheckConstraint("CK_CharacterSkills_Rank", "\"Rank\" BETWEEN 1 AND 10");
+                        });
+                });
+
+            modelBuilder.Entity("Ashgate.Backend.Data.ItemIdCounter", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Next")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ItemIdCounter", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ItemIdCounter_Id", "\"Id\" = 1");
+
+                            t.HasCheckConstraint("CK_ItemIdCounter_Next", "\"Next\" >= 1");
                         });
                 });
 
@@ -193,6 +330,24 @@ namespace Ashgate.Backend.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("Ashgate.Backend.Data.CharacterChestItem", b =>
+                {
+                    b.HasOne("Ashgate.Backend.Data.Character", null)
+                        .WithMany()
+                        .HasForeignKey("CharacterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ashgate.Backend.Data.CharacterItem", b =>
+                {
+                    b.HasOne("Ashgate.Backend.Data.Character", null)
+                        .WithMany()
+                        .HasForeignKey("CharacterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Ashgate.Backend.Data.CharacterSkill", b =>

@@ -55,6 +55,7 @@ app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapCharacterEndpoints();
 app.MapSkillEndpoints();
+app.MapItemEndpoints();
 
 app.Run();
 

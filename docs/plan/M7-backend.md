@@ -159,9 +159,47 @@ Acceptance:
 - Deleting a character deletes its skill state.
 - The contract is updated, additively; the PR says what the game-side client (M7.4) needs.
 
-## M7.3c: Inventory, equipment, enhancement and runes (outline)
+## M7.3c: Inventory, equipment, enhancement and runes
 
 Depends on: M7.5, game M6.1, M6.3, M6.4, M6.5  
 Gate: none
 
 - Store per character: inventory, equipped gear and enhancement levels, rune board. Writes are server-only. The backend checks basic invariants (no negative counts, items exist). Shapes come from game M6.
+
+Refined from the game's `dev` at 5bb844e (2026-12-23). SR decided (2026-12-23) not to wait for the two open game tasks: M6.4b (enhancement in the game, PR #242) changes only the stats math (how a level scales an item's stats), not the stored item; M6.6b (reward chests in the game, no PR yet) claims and opens chests through M6.6a's `RunChests` and `PendingChests`, whose stored shape is merged.
+
+The stored state is what the game's `PlayerItems` (`src/Ashgate.Combat/Items/`) and `PendingChests` (`src/Ashgate.Combat/Loot/RewardChests.cs`) hold for one player:
+- **Items:** the game's `ItemInstance`: id, definition id (`gear.iron_sword`), rarity (`Common`, `Uncommon`, `Rare`, `Epic`, `Mythic`), enhancement level, and count (a material stack's size; gear and runes 1). Each item sits in exactly one place: an inventory slot (0 to 499, the game's slot index), an equipment slot (the game's slot id, such as `weapon`) or a rune board slot (0 to 99).
+- **Pending reward chests:** a list, oldest first, of chests, each a list of rows (the game's `LootDrop`: definition id, rarity, count). Chest rows have no item ids: the game issues them when a chest is opened. Nothing about the claim is stored (the run is gone when the scene changes; game M6.6a hand-off).
+- **Enhancement generator:** the game's `LootRngState` (four unsigned 64-bit words), or none. Game M6.4a hand-off: the server saves the player's enhancement generator after each attempt and continues it with `LootRng.TryRestore`, so a new session doesn't restart the stream.
+- **Enhancement level, bounded 0 to 20 (SR, 2026-12-23):** the game caps it at +10 for M6 and plans +20 later. Game servers enforce the current cap (`EnhancementTuning.MaxLevel`); the backend checks only the 0 to 20 bound.
+- Not stored: ground drops (they belong to a scene), the generators for ground loot and chests (seeded per session or run), and the claim records.
+
+Decisions:
+- **Item ids are unique within a character, not across characters.** The game's `ItemIdAuthority` is one counter for every player, so no two items anywhere share an id, but items change hands in M6 (a thrown ground drop may be picked up by anyone in the room, keeping its id), and each character is written on its own. A unique index across characters would refuse the taker's save until the giver's lands. Within one write, an id may appear once across inventory, equipment and rune board.
+- **Item id authority: stored and derived, with the larger one used.** `GET /items/next-id` (game servers only) returns where a new `ItemIdAuthority` starts: the larger of a stored counter and the highest stored item id + 1. Every item write raises the counter to above its highest id, in the same transaction, and nothing lowers it, so the id of an item that was used up, merged, taken off a character or deleted with it is never issued again (later logs and Moderator tools can name an item by id). The derived part keeps it right even for rows the counter missed. Ids in equipment and on the rune board count; chests hold no ids. Cost: every item write updates the one counter row, so item writes of different characters wait for each other's commit (one small row; estimate, unmeasured). M8 follow-up: several game servers running at once each start their own authority from this value, so their new ids can collide; M8 gives them one authority or id blocks.
+- **Chests must fit an empty inventory: rejected on write (400), not trimmed on load** (game M6.6a hand-off). The backend refuses a chest with no rows, with more rows than the game's largest inventory (`ItemTuning.MaxInventorySlots`, 500; each row is one item or one stack, one slot), or a row count outside 1 to the largest stack (`ItemData.MaxStackLimit`, 9999). Reason: a trim on load would change stored data without a write on every read, and the backend can't trim correctly anyway, because the current inventory size and each material's stack size are game data. Game servers write only chests rolled from a sanitized chest table (at most `InventorySlots` rolls, each count within its stack), which pass. The checks that need game data stay with the game server's load: a chest whose rows no longer fit the current data (a smaller inventory, a lower stack size, an unknown definition) is the game's to fix up when it loads, keeping each chest at most `InventorySlots` rows, each within its stack, so it still fits an empty inventory.
+- **A player's read leaves out what only servers use:** each pending chest's contents (empty lists, so the player sees how many chests wait; the game shows the contents when a chest is opened) and the enhancement generator (null; with it, a player could predict attempts). Game servers read everything.
+- The backend has no game data, so these are the game server's: whether a definition exists, its kind (gear, material, rune), its stack size, a material's fixed rarity, gear's equipment slot and required level, the current inventory, equipment and rune board sizes, one rune per skill, and the current enhancement cap.
+
+Endpoints (additive to contract `v1`):
+- `GET /characters/{id}/items`: the owner or a game server, like `GET /characters/{id}`. Returns `inventory` (`{slot, item}`, slot 0 to 499), `equipment` (`{slot, item}`, slot an id), `runeBoard` (`{slot, item}`, slot 0 to 99), each listing only filled slots; `pendingChests` (`{contents: [{definitionId, rarity, count}]}`, oldest first); `enhancementRng` (`{s0, s1, s2, s3}` or null); and the character's `version`. An item is `{id, definitionId, rarity, level, count}`. A new character reads as empty lists and null.
+- `PUT /characters/{id}/items`, server only: replaces the whole item state, with the character's `version` as in `PUT /characters/{id}/progress` (409 if it changed). Progress, skill and item writes share the version.
+- `GET /items/next-id`, server only: `{nextId}`, the first id a new `ItemIdAuthority` may issue (`new ItemIdAuthority(nextId)`).
+
+The backend checks basic invariants only (`backend.md`), each a 400 problem naming the field:
+- Item id 1 or more, at most once in the write. Definition ids use the game's id rule (`ItemData.IdPattern`), at most 64 characters. Rarity one of the five names (exact case). Level 0 to 20. Count 1 to 9999.
+- Inventory: at most 500 filled slots, each slot 0 to 499 and listed once. Equipment: at most 32 filled slots (working assumption: bounds the request; the game has 6), slot ids of `a-z`, `0-9` and `_` (the game's slot rule), at most 32 characters, each listed once, count 1 (worn gear). Rune board: at most 100 filled slots, each slot 0 to 99 and listed once, count 1 and level 0 (a rune).
+- Pending chests: at most 100 (working assumption: bounds the request; the game has no cap yet, and an S grade gives 4), each 1 to 500 rows, each row a valid definition id, rarity and count 1 to 9999.
+- The enhancement generator is null or has at least two non-zero words (the game's `LootRng.TryRestore`; a state it refuses would be dropped on load anyway).
+- The database enforces the item, chest and generator bounds with check constraints, and one item per slot and one id per character with unique indexes.
+
+Acceptance:
+- A server writes an item state (items in all three places with gaps, a material stack, enhanced gear, two chests, a generator with a word above 2^63) and reads it back the same; the owning player reads it without chest contents or the generator; another account's player gets 404.
+- Item write with no auth returns 401, with a player session 403; it's in the server-only allowlist test. `GET /items/next-id` returns 401 without auth and 403 to a player.
+- Each invariant above has a failing case that returns 400 and changes nothing; each bound is accepted at its edge and refused one past it; a stale version returns 409.
+- Hand-off tests: a chest with no rows or more than 500 rows, or a row count outside 1 to 9999, is refused with 400 (chests fit an empty inventory); `GET /items/next-id` is above every stored id (inventory, equipment and rune board), doesn't go down when items are removed or their character is deleted, and is above an id stored without going through the counter.
+- The same item id may be stored on two characters (an item changing hands).
+- An item write changes the version a progress or skill write must send, and the other way round.
+- Deleting a character deletes its items and chests.
+- The contract is updated, additively; the PR says what the game-side client (M7.4) needs.
