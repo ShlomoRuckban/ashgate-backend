@@ -4,7 +4,8 @@ Newest entry on top.
 
 ## Next up
 
-- Every backend task of M7 is merged. The release PR `dev` → `main` ("Release M7: Backend") waits for SR to merge and tag it. M8 comes next (its plan is written in the game repo, M8.0).
+- Every backend task of M7 is merged. The release PR `dev` → `main` (#28, "Release M7: Backend") waits for SR to merge and tag it. M8 comes next; its plan isn't written yet (game repo, M8.0, issue #39, open).
+- Follow-ups carried from M7 into M8: a game server gets no account id in `CharacterResponse`, so it can't yet check that a character belongs to the player who joined (entry below); two game servers can issue the same new item ids from one `GET /items/next-id` (M7.3c entry); `account.createdAt` precision on the first dev login (M7.4 note below); the nullable `AdvancedBranch` component in the contract (M7.3b entry).
 - For the game repo: a small PR runs `tools/sync-backend-contract.sh` so its conformance test covers the M7.3c item endpoints (posted on #9). The game's save and load code takes the M7.3c hand-offs (entry below, "For the game").
 - Open for SR on the game repo's Decisions for SR issue (#52): stack sizes don't shrink after launch (undecided), plus the M7.3c working choices phrased so "yes" keeps them.
 
@@ -12,6 +13,7 @@ Newest entry on top.
 
 - M7 delivered accounts with dev login and sessions (Steam login designed in `docs/adr/0002-login.md`, not wired), the four roles with Admin-only role changes, characters (class, level, XP, currency), the game server credential (`X-Game-Server-Key`: only game servers write progress), the skill state (M7.3b) and the item state (M7.3c), all behind the committed contract `contract/openapi.json` (v1). The game side (M7.4, game repo) has the hand-written client with its conformance test.
 - Before merging M7.3c, the game's `dev` (2a0d2b4: M6.4b, M6.6b and the M6 summary merged after 5bb844e) was diffed under `src/Ashgate.Combat/Items` and `src/Ashgate.Combat/Loot`: the stored shape is unchanged (`ItemInstance` has the same fields, `Loot/` didn't change, `ItemSession` only adds the session's `PlayerItems.PendingChests`). The game's M6.6b entry says nothing else needs storing, and its enhancement data checks moved to +20, which matches the backend's 0 to 20 bound.
+- This summary PR is docs only: test-runner and plan-reviewer weren't run (no code or plan change); pr-reviewer reviews it.
 
 ## 2026-12-23: M7.3c Inventory, equipment, enhancement and runes
 
