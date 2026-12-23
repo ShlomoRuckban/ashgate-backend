@@ -14,7 +14,6 @@
       "Bash(git checkout -b:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(git push -u origin m*)",
       "Bash(git fetch:*)",
       "Bash(git pull:*)",
       "Bash(gh pr create:*)",
@@ -22,18 +21,67 @@
       "Bash(gh pr checks:*)",
       "Bash(gh run view:*)",
       "Bash(gh run list:*)",
+      "Bash(gh workflow run ci.yml:*)",
+      "Bash(gh pr ready:*)",
       "Bash(gh issue view:*)",
       "Bash(gh issue list:*)",
       "Bash(gh issue create:*)",
       "Bash(gh issue edit:*)",
       "Bash(gh project item-list:*)",
       "Bash(gh project item-edit:*)",
-      "Bash(gh project field-list:*)"
+      "Bash(gh project field-list:*)",
+      "Bash(git push -u origin feat/*)",
+      "Bash(git push -u origin fix/*)",
+      "Bash(git push -u origin docs/*)",
+      "Bash(git push -u origin chore/*)",
+      "Bash(git push -u origin test/*)",
+      "Bash(git push -u origin refactor/*)",
+      "Bash(git push origin feat/*)",
+      "Bash(git push origin fix/*)",
+      "Bash(git push origin docs/*)",
+      "Bash(git push origin chore/*)",
+      "Bash(git push origin test/*)",
+      "Bash(git push origin refactor/*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr comment:*)",
+      "Bash(gh issue comment:*)",
+      "Bash(gh label list:*)",
+      "Bash(git worktree:*)",
+      "Bash(git merge origin/dev:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
       "Bash(git push origin main:*)",
-      "Bash(gh pr merge:*)"
+      "Bash(git push origin dev:*)",
+      "Bash(git push origin HEAD:main:*)",
+      "Bash(git push origin HEAD:dev:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git push *:dev*)",
+      "Bash(git push *:main*)",
+      "Bash(git push -u origin dev*)",
+      "Bash(git push -u origin main*)",
+      "Bash(git push origin +*)",
+      "Bash(gh alias set:*)",
+      "Bash(git push *refs/heads/dev*)",
+      "Bash(git push *refs/heads/main*)",
+      "mcp__t3-code__pull_request_merge"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-merge.py\""
+          }
+        ]
+      }
     ]
   }
 }

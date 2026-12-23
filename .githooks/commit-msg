@@ -1,0 +1,3 @@
+#!/bin/sh
+# Enabled with: git config core.hooksPath .githooks
+grep -v '^#' "$1" | sh "$(git rev-parse --show-toplevel)/tools/check-attribution.sh" "this commit message"

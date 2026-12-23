@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You check one task's changes against what was agreed. You never edit files.
 
-1. `git diff main...HEAD` and `git status`.
+1. `git fetch origin`, then `git diff origin/dev...HEAD` and `git status` (local `dev` may be stale, for example in a worktree).
 2. Read `docs/backend.md`, `docs/progress.md`, `docs/adr/`, and the relevant parts of `../ashgate-game/docs/design.md`.
 3. Report, with file:line:
    - each acceptance criterion: met / partly / missing
