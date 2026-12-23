@@ -202,8 +202,8 @@ public sealed class ItemOptions
     // later; 200 is the orchestrator's pick). At MaxChestRows a chest, 200 keeps a save at most 100,000 chest rows.
     public const int DefaultMaxPendingChests = 200;
 
-    // At 500 full chests a save is about 27 MB, near Kestrel's 30 MB body limit (estimate, unmeasured); more needs a
-    // body-limit change too.
+    // At 500 full chests of 117-byte rows a save is about 29 MB, near Kestrel's 30,000,000-byte body limit (estimate,
+    // unmeasured); more needs a body-limit change too. Game chests hold at most DropTable.MaxRolls (100) rows.
     public const int MaxSettablePendingChests = 500;
 
     // Missing or null uses the default.
