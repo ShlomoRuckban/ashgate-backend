@@ -49,7 +49,7 @@ namespace Ashgate.Backend.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_CharacterChestItems", x => new { x.CharacterId, x.Chest, x.Row });
-                    table.CheckConstraint("CK_CharacterChestItems_Chest", "\"Chest\" BETWEEN 0 AND 99");
+                    table.CheckConstraint("CK_CharacterChestItems_Chest", "\"Chest\" BETWEEN 0 AND 99999");
                     table.CheckConstraint("CK_CharacterChestItems_Count", "\"Count\" BETWEEN 1 AND 9999");
                     table.CheckConstraint("CK_CharacterChestItems_Rarity", "\"Rarity\" IN ('Common', 'Uncommon', 'Rare', 'Epic', 'Mythic')");
                     table.CheckConstraint("CK_CharacterChestItems_Row", "\"Row\" BETWEEN 0 AND 499");

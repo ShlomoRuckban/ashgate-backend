@@ -264,7 +264,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
                 .Select(i => new { slot = i == 0 ? new string('s', ItemLimits.EquipmentSlotMaxLength) : $"slot_{i}", item = Item(1000 + i, "gear.a", level: ItemLimits.MaxLevel) })
                 .ToArray(),
             runeBoard = Enumerable.Range(0, ItemLimits.RuneBoardSlots).Select(i => new { slot = i, item = Item(2000 + i, "rune.a", "Mythic") }).ToArray(),
-            pendingChests = Enumerable.Range(0, ItemLimits.MaxPendingChests)
+            pendingChests = Enumerable.Range(0, 2)
                 .Select(c => new { contents = Enumerable.Range(0, c == 0 ? ItemLimits.MaxChestRows : 1).Select(_ => new { definitionId = c == 1 ? longId : "material.ore", rarity = "Common", count = ItemLimits.MaxCount }).ToArray() })
                 .ToArray(),
             enhancementRng = new { s0 = 0UL, s1 = 0UL, s2 = 1UL, s3 = ulong.MaxValue },
@@ -274,10 +274,43 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var stored = await StoredStateAsync(factory, character.Id);
         Assert.Equal(ItemLimits.InventorySlots + ItemLimits.MaxEquipmentSlots + ItemLimits.RuneBoardSlots, stored.Items.Count);
-        Assert.Equal(ItemLimits.MaxChestRows + ItemLimits.MaxPendingChests - 1, stored.Chests.Count);
+        Assert.Equal(ItemLimits.MaxChestRows + 1, stored.Chests.Count);
         Assert.Equal((0UL, ulong.MaxValue), (stored.Character.EnhancementRng0!.Value, stored.Character.EnhancementRng3!.Value));
         Assert.Equal(longId, stored.Chests.Single(r => r.Chest == 1).DefinitionId);
     }
+
+    [Fact]
+    public async Task Pending_chests_have_no_count_cap_up_to_the_total_row_bound()
+    {
+        await using var factory = await StartAsync();
+        var client = factory.CreateClient();
+        var character = (await NewOwnedCharacterAsync(client)).Character;
+
+        var response = await WriteItemsAsync(client, character.Id, new
+        {
+            inventory = Array.Empty<object>(),
+            equipment = Array.Empty<object>(),
+            runeBoard = Array.Empty<object>(),
+            pendingChests = FullChests(ItemLimits.MaxTotalChestRows),
+            enhancementRng = (object?)null,
+            version = character.Version,
+        }, ServerKey);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stored = await StoredStateAsync(factory, character.Id);
+        Assert.Equal(ItemLimits.MaxTotalChestRows, stored.Chests.Count);
+        Assert.Equal(ItemLimits.MaxTotalChestRows / ItemLimits.MaxChestRows, stored.Chests.Select(r => r.Chest).Distinct().Count());
+    }
+
+    // Chests of MaxChestRows rows each, the last one holding the rest: rows rows in all.
+    private static object[] FullChests(int rows) =>
+        Enumerable.Range(0, (rows + ItemLimits.MaxChestRows - 1) / ItemLimits.MaxChestRows)
+            .Select(c => (object)new
+            {
+                contents = Enumerable.Range(0, Math.Min(ItemLimits.MaxChestRows, rows - c * ItemLimits.MaxChestRows))
+                    .Select(_ => new { definitionId = "material.ore", rarity = "Common", count = 1 }).ToArray(),
+            })
+            .ToArray();
 
     [Theory]
     [InlineData("inventory")]
@@ -309,7 +342,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
                 : None(),
             pendingChests = what switch
             {
-                "pendingChests" => Enumerable.Range(0, ItemLimits.MaxPendingChests + 1).Select(_ => (object)new { contents = new[] { new { definitionId = "gear.a", rarity = "Common", count = 1 } } }).ToArray(),
+                "pendingChests" => FullChests(ItemLimits.MaxTotalChestRows + 1),
                 "chestRows" => [new { contents = Enumerable.Range(0, ItemLimits.MaxChestRows + 1).Select(_ => new { definitionId = "gear.a", rarity = "Common", count = 1 }).ToArray() }],
                 "chestDefinitionId" => [new { contents = new[] { new { definitionId = "a." + new string('b', ItemLimits.IdMaxLength - 1), rarity = "Common", count = 1 } } }],
                 _ => None(),

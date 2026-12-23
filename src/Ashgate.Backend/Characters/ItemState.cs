@@ -38,14 +38,15 @@ public static partial class ItemLimits
 
     public const int IdMaxLength = 64;
 
-    // Bounds the request; the game has no cap yet, and an S grade gives 4 chests.
-    public const int MaxPendingChests = 100;
-
     // 2^53 - 1: exact in every JSON client, and the next id (one more) can't overflow.
     public const long MaxItemId = 9_007_199_254_740_991;
 
-    // A chest rolls at most the inventory's slot count, so it fits an empty inventory.
+    // A chest holds at most the inventory's slot count of stacks (SR, 2026-12-23), and that count is at most 500.
     public const int MaxChestRows = InventorySlots;
+
+    // Request size only, no cap on chests: with the shipped data (3 rolls a chest, 4 chests at S) this is over 8,000
+    // runs without opening a chest.
+    public const int MaxTotalChestRows = 100_000;
 
     // The game's ItemData.IdPattern.
     [GeneratedRegex(@"^[a-z0-9_]+(\.[a-z0-9_]+)*$", RegexOptions.CultureInvariant)]
@@ -161,9 +162,10 @@ public static partial class ItemLimits
             errors["pendingChests"] = ["Expected an array of chests."];
             return;
         }
-        if (chests.Length > MaxPendingChests)
+        // Every chest has a row, so the length check bounds the sum below.
+        if (chests.Length > MaxTotalChestRows || chests.Sum(c => (long)(c?.Contents?.Length ?? 0)) > MaxTotalChestRows)
         {
-            errors["pendingChests"] = [$"At most {MaxPendingChests} pending chests."];
+            errors["pendingChests"] = [$"At most {MaxTotalChestRows} chest rows in all."];
             return;
         }
         for (var i = 0; i < chests.Length; i++)
