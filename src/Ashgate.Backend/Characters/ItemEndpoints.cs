@@ -2,6 +2,7 @@ using Ashgate.Backend.Auth;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Ashgate.Backend.Characters;
 
@@ -52,7 +53,7 @@ public static class ItemEndpoints
 
     // Replaces the whole item state. A version that changed since the server read it is a 409, as for progress.
     private static async Task<Results<Ok<ItemStateResponse>, ValidationProblem, NotFound, ProblemHttpResult>> Set(
-        Guid id, HttpRequest http, AshgateDbContext db, CancellationToken ct)
+        Guid id, HttpRequest http, AshgateDbContext db, IOptions<ItemOptions> options, CancellationToken ct)
     {
         var request = await JsonBody.ReadAsync<ItemStateRequest>(http, ct);
         if (request is null)
@@ -63,7 +64,7 @@ public static class ItemEndpoints
                     + $"four unsigned integers \"s0\" to \"s3\") and integer \"version\"; rarity one of (exact case): {string.Join(", ", Enum.GetNames<Rarity>())}."],
             });
         }
-        var errors = ItemLimits.Validate(request);
+        var errors = ItemLimits.Validate(request, options.Value.PendingChestCap);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors);

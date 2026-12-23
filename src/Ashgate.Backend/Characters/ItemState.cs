@@ -44,10 +44,6 @@ public static partial class ItemLimits
     // A chest holds at most the inventory's slot count of stacks (SR, 2026-12-23), and that count is at most 500.
     public const int MaxChestRows = InventorySlots;
 
-    // Request size only, no cap on chests: with the shipped data (3 rolls a chest, 4 chests at S) this is over 8,000
-    // runs without opening a chest.
-    public const int MaxTotalChestRows = 100_000;
-
     // The game's ItemData.IdPattern.
     [GeneratedRegex(@"^[a-z0-9_]+(\.[a-z0-9_]+)*$", RegexOptions.CultureInvariant)]
     private static partial Regex DefinitionIdPattern();
@@ -65,7 +61,7 @@ public static partial class ItemLimits
         (state.S0 != 0 ? 1 : 0) + (state.S1 != 0 ? 1 : 0) + (state.S2 != 0 ? 1 : 0) + (state.S3 != 0 ? 1 : 0) >= 2;
 
     // Error messages keyed by field, empty when the state passes.
-    public static Dictionary<string, string[]> Validate(ItemStateRequest request)
+    public static Dictionary<string, string[]> Validate(ItemStateRequest request, int maxPendingChests)
     {
         var errors = new Dictionary<string, string[]>();
         var ids = new HashSet<long>();
@@ -75,7 +71,7 @@ public static partial class ItemLimits
             IsEquipmentSlot(entry.Slot) ? null : $"Not an equipment slot id: a-z, 0-9 and '_', at most {EquipmentSlotMaxLength} characters.");
         ValidatePlaced(request.RuneBoard, "runeBoard", RuneBoardSlots, errors, ids, entry =>
             entry.Slot is < 0 or >= RuneBoardSlots ? $"Slot must be 0 to {RuneBoardSlots - 1}." : null);
-        ValidateChests(request.PendingChests, errors);
+        ValidateChests(request.PendingChests, maxPendingChests, errors);
         if (request.EnhancementRng is { } rng && !IsRestorable(rng))
         {
             errors["enhancementRng"] = ["A generator state needs at least two non-zero words (the game's LootRng.TryRestore), or null for none."];
@@ -155,17 +151,16 @@ public static partial class ItemLimits
         }
     }
 
-    private static void ValidateChests(ChestState[]? chests, Dictionary<string, string[]> errors)
+    private static void ValidateChests(ChestState[]? chests, int maxPendingChests, Dictionary<string, string[]> errors)
     {
         if (chests is null)
         {
             errors["pendingChests"] = ["Expected an array of chests."];
             return;
         }
-        // Every chest has a row, so the length check bounds the sum below.
-        if (chests.Length > MaxTotalChestRows || chests.Sum(c => (long)(c?.Contents?.Length ?? 0)) > MaxTotalChestRows)
+        if (chests.Length > maxPendingChests)
         {
-            errors["pendingChests"] = [$"At most {MaxTotalChestRows} chest rows in all."];
+            errors["pendingChests"] = [$"At most {maxPendingChests} pending chests."];
             return;
         }
         for (var i = 0; i < chests.Length; i++)
@@ -201,6 +196,21 @@ public static partial class ItemLimits
             }
         }
     }
+}
+
+// Bound from the "Items" section when first resolved, after the host is built, so test overrides apply.
+public sealed class ItemOptions
+{
+    public const string Section = "Items";
+
+    // The game refuses picking up a chest past its own cap, which must not exceed this (SR, 2026-12-23: to be changed
+    // later; 200 is the orchestrator's pick). At MaxChestRows a chest, 200 keeps a save at most 100,000 chest rows.
+    public const int DefaultMaxPendingChests = 200;
+
+    // Missing or null uses the default.
+    public int? MaxPendingChests { get; set; }
+
+    public int PendingChestCap => MaxPendingChests ?? DefaultMaxPendingChests;
 }
 
 public interface IPlacedItem

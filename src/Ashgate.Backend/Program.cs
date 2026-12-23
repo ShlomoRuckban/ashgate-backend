@@ -31,6 +31,10 @@ builder.Services.AddOptions<CharacterOptions>()
     .BindConfiguration(CharacterOptions.Section)
     .Validate(o => o.MaxPerAccount > 0, $"{CharacterOptions.Section}:MaxPerAccount must be positive.")
     .ValidateOnStart();
+builder.Services.AddOptions<ItemOptions>()
+    .BindConfiguration(ItemOptions.Section)
+    .Validate(o => o.PendingChestCap >= 1, $"{ItemOptions.Section}:MaxPendingChests must be at least 1.")
+    .ValidateOnStart();
 builder.Services.AddOptions<GameServerOptions>()
     .BindConfiguration(GameServerOptions.Section)
     .Validate(o => o.UsableKeys().All(k => k.Length >= GameServerOptions.MinKeyLength),

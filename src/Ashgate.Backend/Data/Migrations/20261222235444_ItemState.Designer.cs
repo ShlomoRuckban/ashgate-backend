@@ -173,7 +173,7 @@ namespace Ashgate.Backend.Data.Migrations
 
                     b.ToTable("CharacterChestItems", t =>
                         {
-                            t.HasCheckConstraint("CK_CharacterChestItems_Chest", "\"Chest\" BETWEEN 0 AND 99999");
+                            t.HasCheckConstraint("CK_CharacterChestItems_Chest", "\"Chest\" >= 0");
 
                             t.HasCheckConstraint("CK_CharacterChestItems_Count", "\"Count\" BETWEEN 1 AND 9999");
 

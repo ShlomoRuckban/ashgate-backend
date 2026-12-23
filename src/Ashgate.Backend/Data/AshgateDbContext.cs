@@ -104,7 +104,7 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
             {
                 t.HasCheckConstraint("CK_CharacterChestItems_Rarity", $"\"Rarity\" IN ({rarities})");
                 t.HasCheckConstraint("CK_CharacterChestItems_Count", $"\"Count\" BETWEEN 1 AND {ItemLimits.MaxCount}");
-                t.HasCheckConstraint("CK_CharacterChestItems_Chest", $"\"Chest\" BETWEEN 0 AND {ItemLimits.MaxTotalChestRows - 1}");
+                t.HasCheckConstraint("CK_CharacterChestItems_Chest", "\"Chest\" >= 0");
                 t.HasCheckConstraint("CK_CharacterChestItems_Row", $"\"Row\" BETWEEN 0 AND {ItemLimits.MaxChestRows - 1}");
             });
             row.HasKey(r => new { r.CharacterId, r.Chest, r.Row });

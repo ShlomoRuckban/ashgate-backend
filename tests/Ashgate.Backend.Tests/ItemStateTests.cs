@@ -280,7 +280,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
-    public async Task Pending_chests_have_no_count_cap_up_to_the_total_row_bound()
+    public async Task The_most_pending_chests_each_full_are_stored()
     {
         await using var factory = await StartAsync();
         var client = factory.CreateClient();
@@ -291,23 +291,61 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
             inventory = Array.Empty<object>(),
             equipment = Array.Empty<object>(),
             runeBoard = Array.Empty<object>(),
-            pendingChests = FullChests(ItemLimits.MaxTotalChestRows),
+            pendingChests = FullChests(ItemOptions.DefaultMaxPendingChests, ItemLimits.MaxChestRows),
             enhancementRng = (object?)null,
             version = character.Version,
         }, ServerKey);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var stored = await StoredStateAsync(factory, character.Id);
-        Assert.Equal(ItemLimits.MaxTotalChestRows, stored.Chests.Count);
-        Assert.Equal(ItemLimits.MaxTotalChestRows / ItemLimits.MaxChestRows, stored.Chests.Select(r => r.Chest).Distinct().Count());
+        Assert.Equal(ItemOptions.DefaultMaxPendingChests * ItemLimits.MaxChestRows, stored.Chests.Count);
+        Assert.Equal(ItemOptions.DefaultMaxPendingChests, stored.Chests.Select(r => r.Chest).Distinct().Count());
     }
 
-    // Chests of MaxChestRows rows each, the last one holding the rest: rows rows in all.
-    private static object[] FullChests(int rows) =>
-        Enumerable.Range(0, (rows + ItemLimits.MaxChestRows - 1) / ItemLimits.MaxChestRows)
-            .Select(c => (object)new
+    // A null setting falls back to the default, as a missing one does.
+    [Theory]
+    [InlineData("3", 3)]
+    [InlineData(null, ItemOptions.DefaultMaxPendingChests)]
+    public async Task The_chest_cap_comes_from_configuration(string? setting, int cap)
+    {
+        await using var factory = await StartAsync(new Dictionary<string, string?> { ["Items:MaxPendingChests"] = setting });
+        var client = factory.CreateClient();
+        var character = (await NewOwnedCharacterAsync(client)).Character;
+        object Body(int chests, uint version) => new
+        {
+            inventory = Array.Empty<object>(),
+            equipment = Array.Empty<object>(),
+            runeBoard = Array.Empty<object>(),
+            pendingChests = FullChests(chests, 1),
+            enhancementRng = (object?)null,
+            version,
+        };
+
+        var atCap = await WriteItemsAsync(client, character.Id, Body(cap, character.Version), ServerKey);
+        Assert.Equal(HttpStatusCode.OK, atCap.StatusCode);
+        var version = (await atCap.Content.ReadFromJsonAsync<ItemStateResponse>())!.Version;
+
+        var pastCap = await WriteItemsAsync(client, character.Id, Body(cap + 1, version), ServerKey);
+        Assert.Equal(HttpStatusCode.BadRequest, pastCap.StatusCode);
+        using var problem = JsonDocument.Parse(await pastCap.Content.ReadAsStringAsync());
+        Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("pendingChests", out _), $"no 'pendingChests' error in {problem.RootElement}");
+        Assert.Equal(cap, (await StoredStateAsync(factory, character.Id)).Chests.Count);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task A_chest_cap_below_1_stops_the_app_at_startup(string setting)
+    {
+        await using var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?> { ["Items:MaxPendingChests"] = setting });
+        StartupAssert.Fails(factory);
+    }
+
+    private static object[] FullChests(int chests, int rows) =>
+        Enumerable.Range(0, chests)
+            .Select(_ => (object)new
             {
-                contents = Enumerable.Range(0, Math.Min(ItemLimits.MaxChestRows, rows - c * ItemLimits.MaxChestRows))
+                contents = Enumerable.Range(0, rows)
                     .Select(_ => new { definitionId = "material.ore", rarity = "Common", count = 1 }).ToArray(),
             })
             .ToArray();
@@ -342,7 +380,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
                 : None(),
             pendingChests = what switch
             {
-                "pendingChests" => FullChests(ItemLimits.MaxTotalChestRows + 1),
+                "pendingChests" => FullChests(ItemOptions.DefaultMaxPendingChests + 1, 1),
                 "chestRows" => [new { contents = Enumerable.Range(0, ItemLimits.MaxChestRows + 1).Select(_ => new { definitionId = "gear.a", rarity = "Common", count = 1 }).ToArray() }],
                 "chestDefinitionId" => [new { contents = new[] { new { definitionId = "a." + new string('b', ItemLimits.IdMaxLength - 1), rarity = "Common", count = 1 } } }],
                 _ => None(),
@@ -407,7 +445,8 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         await Refused("CK_CharacterItems_EquipmentSlot", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"EquipmentSlot\") VALUES ({id}, 1, 'gear.a', 'Common', 0, 2, 'head')");
         await Refused("CK_CharacterItems_RuneSlot", $"INSERT INTO \"CharacterItems\" (\"CharacterId\", \"ItemId\", \"DefinitionId\", \"Rarity\", \"Level\", \"Count\", \"RuneSlot\") VALUES ({id}, 1, 'rune.a', 'Common', 1, 1, 0)");
         await Refused("CK_CharacterChestItems_Count", $"INSERT INTO \"CharacterChestItems\" VALUES ({id}, 0, 0, 'gear.a', 'Common', 0)");
-        await Refused("CK_CharacterChestItems_Row", $"INSERT INTO \"CharacterChestItems\" VALUES ({id}, 0, 500, 'gear.a', 'Common', 1)");
+        await Refused("CK_CharacterChestItems_Chest", $"INSERT INTO \"CharacterChestItems\" VALUES ({id}, -1, 0, 'gear.a', 'Common', 1)");
+        await Refused("CK_CharacterChestItems_Row",$"INSERT INTO \"CharacterChestItems\" VALUES ({id}, 0, 500, 'gear.a', 'Common', 1)");
         await Refused("CK_Characters_EnhancementRng", $"UPDATE \"Characters\" SET \"EnhancementRng0\" = 5 WHERE \"Id\" = {id}");
         await Refused("CK_Characters_EnhancementRng", $"UPDATE \"Characters\" SET \"EnhancementRng0\" = 5, \"EnhancementRng1\" = 0, \"EnhancementRng2\" = 0, \"EnhancementRng3\" = 0 WHERE \"Id\" = {id}");
 
@@ -657,13 +696,18 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
 
     private static string NewName() => "n" + Guid.NewGuid().ToString("N")[..11];
 
-    private async Task<BackendFactory> StartAsync()
+    private async Task<BackendFactory> StartAsync(IReadOnlyDictionary<string, string?>? extra = null)
     {
-        var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["Auth:DevLogin:Enabled"] = "true",
             ["GameServers:Keys:0"] = ServerKey,
-        });
+        };
+        foreach (var (key, value) in extra ?? new Dictionary<string, string?>())
+        {
+            settings[key] = value;
+        }
+        var factory = new BackendFactory(postgres.ConnectionString, settings);
         await using var scope = factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AshgateDbContext>().Database.MigrateAsync();
         return factory;
