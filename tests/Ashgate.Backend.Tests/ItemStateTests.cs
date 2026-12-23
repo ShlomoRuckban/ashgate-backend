@@ -265,7 +265,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
                 .ToArray(),
             runeBoard = Enumerable.Range(0, ItemLimits.RuneBoardSlots).Select(i => new { slot = i, item = Item(2000 + i, "rune.a", "Mythic") }).ToArray(),
             pendingChests = Enumerable.Range(0, ItemLimits.MaxPendingChests)
-                .Select(c => new { contents = Enumerable.Range(0, c == 0 ? ItemLimits.MaxChestRows : 1).Select(_ => new { definitionId = "material.ore", rarity = "Common", count = ItemLimits.MaxCount }).ToArray() })
+                .Select(c => new { contents = Enumerable.Range(0, c == 0 ? ItemLimits.MaxChestRows : 1).Select(_ => new { definitionId = c == 1 ? longId : "material.ore", rarity = "Common", count = ItemLimits.MaxCount }).ToArray() })
                 .ToArray(),
             enhancementRng = new { s0 = 0UL, s1 = 0UL, s2 = 1UL, s3 = ulong.MaxValue },
             version = character.Version,
@@ -276,6 +276,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(ItemLimits.InventorySlots + ItemLimits.MaxEquipmentSlots + ItemLimits.RuneBoardSlots, stored.Items.Count);
         Assert.Equal(ItemLimits.MaxChestRows + ItemLimits.MaxPendingChests - 1, stored.Chests.Count);
         Assert.Equal((0UL, ulong.MaxValue), (stored.Character.EnhancementRng0!.Value, stored.Character.EnhancementRng3!.Value));
+        Assert.Equal(longId, stored.Chests.Single(r => r.Chest == 1).DefinitionId);
     }
 
     [Theory]
@@ -285,6 +286,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     [InlineData("pendingChests")]
     [InlineData("chestRows")]
     [InlineData("definitionId")]
+    [InlineData("chestDefinitionId")]
     public async Task One_past_each_size_bound_returns_400(string what)
     {
         await using var factory = await StartAsync();
@@ -309,6 +311,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
             {
                 "pendingChests" => Enumerable.Range(0, ItemLimits.MaxPendingChests + 1).Select(_ => (object)new { contents = new[] { new { definitionId = "gear.a", rarity = "Common", count = 1 } } }).ToArray(),
                 "chestRows" => [new { contents = Enumerable.Range(0, ItemLimits.MaxChestRows + 1).Select(_ => new { definitionId = "gear.a", rarity = "Common", count = 1 }).ToArray() }],
+                "chestDefinitionId" => [new { contents = new[] { new { definitionId = "a." + new string('b', ItemLimits.IdMaxLength - 1), rarity = "Common", count = 1 } } }],
                 _ => None(),
             },
             enhancementRng = (object?)null,
@@ -318,6 +321,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         {
             "chestRows" => "pendingChests[0].contents",
             "definitionId" => "inventory[0].item.definitionId",
+            "chestDefinitionId" => "pendingChests[0].contents[0].definitionId",
             _ => what,
         };
 
