@@ -33,7 +33,8 @@ builder.Services.AddOptions<CharacterOptions>()
     .ValidateOnStart();
 builder.Services.AddOptions<ItemOptions>()
     .BindConfiguration(ItemOptions.Section)
-    .Validate(o => o.PendingChestCap >= 1, $"{ItemOptions.Section}:MaxPendingChests must be at least 1.")
+    .Validate(o => o.PendingChestCap is >= 1 and <= ItemOptions.MaxSettablePendingChests,
+        $"{ItemOptions.Section}:MaxPendingChests must be 1 to {ItemOptions.MaxSettablePendingChests}.")
     .ValidateOnStart();
 builder.Services.AddOptions<GameServerOptions>()
     .BindConfiguration(GameServerOptions.Section)

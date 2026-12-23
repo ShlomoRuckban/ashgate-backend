@@ -61,7 +61,7 @@ public static partial class ItemLimits
         (state.S0 != 0 ? 1 : 0) + (state.S1 != 0 ? 1 : 0) + (state.S2 != 0 ? 1 : 0) + (state.S3 != 0 ? 1 : 0) >= 2;
 
     // Error messages keyed by field, empty when the state passes.
-    public static Dictionary<string, string[]> Validate(ItemStateRequest request, int maxPendingChests)
+    public static Dictionary<string, string[]> Validate(ItemStateRequest request)
     {
         var errors = new Dictionary<string, string[]>();
         var ids = new HashSet<long>();
@@ -71,7 +71,7 @@ public static partial class ItemLimits
             IsEquipmentSlot(entry.Slot) ? null : $"Not an equipment slot id: a-z, 0-9 and '_', at most {EquipmentSlotMaxLength} characters.");
         ValidatePlaced(request.RuneBoard, "runeBoard", RuneBoardSlots, errors, ids, entry =>
             entry.Slot is < 0 or >= RuneBoardSlots ? $"Slot must be 0 to {RuneBoardSlots - 1}." : null);
-        ValidateChests(request.PendingChests, maxPendingChests, errors);
+        ValidateChests(request.PendingChests, errors);
         if (request.EnhancementRng is { } rng && !IsRestorable(rng))
         {
             errors["enhancementRng"] = ["A generator state needs at least two non-zero words (the game's LootRng.TryRestore), or null for none."];
@@ -151,16 +151,11 @@ public static partial class ItemLimits
         }
     }
 
-    private static void ValidateChests(ChestState[]? chests, int maxPendingChests, Dictionary<string, string[]> errors)
+    private static void ValidateChests(ChestState[]? chests, Dictionary<string, string[]> errors)
     {
         if (chests is null)
         {
             errors["pendingChests"] = ["Expected an array of chests."];
-            return;
-        }
-        if (chests.Length > maxPendingChests)
-        {
-            errors["pendingChests"] = [$"At most {maxPendingChests} pending chests."];
             return;
         }
         for (var i = 0; i < chests.Length; i++)
@@ -206,6 +201,10 @@ public sealed class ItemOptions
     // The game refuses picking up a chest past its own cap, which must not exceed this (SR, 2026-12-23: to be changed
     // later; 200 is the orchestrator's pick). At MaxChestRows a chest, 200 keeps a save at most 100,000 chest rows.
     public const int DefaultMaxPendingChests = 200;
+
+    // At 500 full chests a save is about 27 MB, near Kestrel's 30 MB body limit (estimate, unmeasured); more needs a
+    // body-limit change too.
+    public const int MaxSettablePendingChests = 500;
 
     // Missing or null uses the default.
     public int? MaxPendingChests { get; set; }

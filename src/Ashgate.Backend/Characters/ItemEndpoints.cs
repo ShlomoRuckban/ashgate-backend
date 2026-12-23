@@ -64,7 +64,7 @@ public static class ItemEndpoints
                     + $"four unsigned integers \"s0\" to \"s3\") and integer \"version\"; rarity one of (exact case): {string.Join(", ", Enum.GetNames<Rarity>())}."],
             });
         }
-        var errors = ItemLimits.Validate(request, options.Value.PendingChestCap);
+        var errors = ItemLimits.Validate(request);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors);
@@ -82,6 +82,19 @@ public static class ItemEndpoints
         if (character.Version != request.Version)
         {
             return CharacterEndpoints.StaleVersion();
+        }
+        // A player already over a lowered cap can still save, as long as their chest count doesn't grow.
+        var cap = options.Value.PendingChestCap;
+        if (request.PendingChests.Length > cap)
+        {
+            var stored = await db.CharacterChestItems.Where(r => r.CharacterId == id).Select(r => r.Chest).Distinct().CountAsync(ct);
+            if (request.PendingChests.Length > stored)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["pendingChests"] = [$"At most {cap} pending chests, or no more than the {stored} already stored."],
+                });
+            }
         }
 
         await db.CharacterItems.Where(i => i.CharacterId == id).ExecuteDeleteAsync(ct);

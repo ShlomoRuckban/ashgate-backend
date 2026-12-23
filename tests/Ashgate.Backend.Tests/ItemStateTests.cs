@@ -306,6 +306,7 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
     [Theory]
     [InlineData("3", 3)]
     [InlineData(null, ItemOptions.DefaultMaxPendingChests)]
+    [InlineData("500", ItemOptions.MaxSettablePendingChests)]
     public async Task The_chest_cap_comes_from_configuration(string? setting, int cap)
     {
         await using var factory = await StartAsync(new Dictionary<string, string?> { ["Items:MaxPendingChests"] = setting });
@@ -332,10 +333,53 @@ public sealed class ItemStateTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(cap, (await StoredStateAsync(factory, character.Id)).Chests.Count);
     }
 
+    [Fact]
+    public async Task A_player_over_a_lowered_chest_cap_can_still_save_without_more_chests()
+    {
+        await using var before = await StartAsync();
+        var client = before.CreateClient();
+        var character = (await NewOwnedCharacterAsync(client)).Character;
+        var version = await WriteChestsAsync(client, character.Id, 5, character.Version);
+        Assert.NotNull(version);
+
+        await using var lowered = await StartAsync(new Dictionary<string, string?> { ["Items:MaxPendingChests"] = "3" });
+        var loweredClient = lowered.CreateClient();
+        Assert.Null(await WriteChestsAsync(loweredClient, character.Id, 6, version!.Value));
+        version = await WriteChestsAsync(loweredClient, character.Id, 5, version!.Value);
+        Assert.NotNull(version);
+        version = await WriteChestsAsync(loweredClient, character.Id, 4, version!.Value);
+        Assert.NotNull(version);
+        Assert.Null(await WriteChestsAsync(loweredClient, character.Id, 5, version!.Value));
+        Assert.Equal(4, (await StoredStateAsync(lowered, character.Id)).Chests.Count);
+    }
+
+    // The new version on 200; null on a 400 naming pendingChests.
+    private static async Task<uint?> WriteChestsAsync(HttpClient client, Guid id, int chests, uint version)
+    {
+        var response = await WriteItemsAsync(client, id, new
+        {
+            inventory = Array.Empty<object>(),
+            equipment = Array.Empty<object>(),
+            runeBoard = Array.Empty<object>(),
+            pendingChests = FullChests(chests, 1),
+            enhancementRng = (object?)null,
+            version,
+        }, ServerKey);
+        if (response.StatusCode == HttpStatusCode.OK)
+        {
+            return (await response.Content.ReadFromJsonAsync<ItemStateResponse>())!.Version;
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("pendingChests", out _), $"no 'pendingChests' error in {problem.RootElement}");
+        return null;
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-1")]
-    public async Task A_chest_cap_below_1_stops_the_app_at_startup(string setting)
+    [InlineData("501")]
+    public async Task A_chest_cap_outside_1_to_500_stops_the_app_at_startup(string setting)
     {
         await using var factory = new BackendFactory(postgres.ConnectionString, new Dictionary<string, string?> { ["Items:MaxPendingChests"] = setting });
         StartupAssert.Fails(factory);
