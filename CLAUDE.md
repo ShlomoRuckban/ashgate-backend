@@ -71,6 +71,7 @@ dotnet ef database update --project src/Ashgate.Backend
   ```
   Then write `{"ConnectionStrings":{"Ashgate":"Host=localhost;Port=5432;Database=ashgate_dev;Username=ashgate;Password=<new password>"}}` to that file and run `dotnet ef database update`.
 - **Game server key:** game servers send `X-Game-Server-Key: <key>`, one of `GameServers:Keys`. Without keys no server is accepted. For local runs add `"GameServers":{"Keys":["<key>"]}` to the same ignored local file; make the key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keys shorter than 32 characters stop the app at startup.
+- **Chest cap:** `Items:MaxPendingChests` in `appsettings.json` (default 200, 1 to 500, else the app stops at startup) is the most unopened chests a save may hold. Change it together with the game's cap, which must never exceed it: when lowering, lower the game's cap first; when raising, raise this setting first.
 - Without a connection string the app still starts and serves `/health` and the contract. The first database use fails with a message naming the missing setting.
 - **Contract:** `contract/openapi.json` is the committed API contract (version `v1`). `ContractTests` fails when the app's generated document differs from it. Every endpoint change ships with its contract diff.
 

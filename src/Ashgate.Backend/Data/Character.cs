@@ -32,6 +32,15 @@ public sealed class Character
 
     public DateTimeOffset CreatedAt { get; set; }
 
+    // The game's enhancement generator state (LootRngState); all four null when none is stored.
+    public ulong? EnhancementRng0 { get; set; }
+
+    public ulong? EnhancementRng1 { get; set; }
+
+    public ulong? EnhancementRng2 { get; set; }
+
+    public ulong? EnhancementRng3 { get; set; }
+
     // PostgreSQL's xmin system column, a concurrency token: it changes with every update of the row.
     public uint Version { get; set; }
 }

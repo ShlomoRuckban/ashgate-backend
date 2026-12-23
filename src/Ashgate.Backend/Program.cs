@@ -31,6 +31,11 @@ builder.Services.AddOptions<CharacterOptions>()
     .BindConfiguration(CharacterOptions.Section)
     .Validate(o => o.MaxPerAccount > 0, $"{CharacterOptions.Section}:MaxPerAccount must be positive.")
     .ValidateOnStart();
+builder.Services.AddOptions<ItemOptions>()
+    .BindConfiguration(ItemOptions.Section)
+    .Validate(o => o.PendingChestCap is >= 1 and <= ItemOptions.MaxSettablePendingChests,
+        $"{ItemOptions.Section}:MaxPendingChests must be 1 to {ItemOptions.MaxSettablePendingChests}.")
+    .ValidateOnStart();
 builder.Services.AddOptions<GameServerOptions>()
     .BindConfiguration(GameServerOptions.Section)
     .Validate(o => o.UsableKeys().All(k => k.Length >= GameServerOptions.MinKeyLength),
@@ -55,6 +60,7 @@ app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapCharacterEndpoints();
 app.MapSkillEndpoints();
+app.MapItemEndpoints();
 
 app.Run();
 
