@@ -51,10 +51,11 @@ What it covers:
 - The account is named by one of its characters, because that is the name a Moderator sees in the game, and Moderators can't list accounts.
 - While banned, login and BE-1's check answer a 403 problem with the end time and the reason, so a ban can't be mistaken for a bad session. Every player endpoint answers 401, as for a revoked session; the login that follows says why. When the ban ends or is lifted, the account can log in again.
 - A banned account can't be made Admin (409, or by the dev login's bootstrap), since nobody can unban an Admin.
+- Known limit: an account is found only by a character it has now. A player who deletes the character first can't be banned by that name (404), and if someone else has taken the freed name, the ban would hit them.
 - Only the latest ban is stored; bans and unbans are also logged with both account ids.
 
 Endpoints (additive to contract `v1`):
-- `PUT /accounts/bans/{characterName}`: body `{ "until": <time or null>, "reason": <text or null> }`. `until` must be present, and null means for good; `reason` may be left out, at most 200 characters. Returns 200 with `{ characterName, until, reason }`, which tells a Moderator nothing else about the account.
+- `PUT /accounts/bans/{characterName}`: body `{ "until": <time or null>, "reason": <text or null> }`. `until` must be present, with a time zone, and null means for good; `reason` may be left out, at most 200 characters. Returns 200 with `{ characterName, until, reason }`, which tells a Moderator nothing else about the account.
 - `DELETE /accounts/bans/{characterName}`: 204, or a 404 problem when the account isn't banned.
 - `POST /auth/dev-login` and `POST /auth/session-check` gain the 403 problem (`bannedUntil`, `reason`).
 

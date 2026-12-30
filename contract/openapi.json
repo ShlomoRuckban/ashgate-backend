@@ -1072,6 +1072,7 @@
             "format": "date-time"
           },
           "reason": {
+            "maxLength": 200,
             "type": [
               "null",
               "string"

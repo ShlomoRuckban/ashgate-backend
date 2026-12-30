@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Ashgate.Backend.Auth;
 using Ashgate.Backend.Characters;
@@ -36,10 +37,14 @@ public static class BanEndpoints
             });
         }
         var now = Timestamps.TruncateToMicroseconds(clock.GetUtcNow());
-        DateTimeOffset? until = request.Until is { } end ? Timestamps.TruncateToMicroseconds(end.ToUniversalTime()) : null;
+        DateTimeOffset? until = request.Until is { } end ? Timestamps.TruncateToMicroseconds(new DateTimeOffset(end.ToUniversalTime())) : null;
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
         var errors = new Dictionary<string, string[]>();
-        if (until <= now)
+        if (request.Until is { Kind: DateTimeKind.Unspecified })
+        {
+            errors["until"] = ["The ban's end needs a time zone, such as Z or +02:00."];
+        }
+        else if (until <= now)
         {
             errors["until"] = ["The ban's end must be in the future."];
         }
@@ -125,6 +130,9 @@ public static class BanEndpoints
 }
 
 // Until must be present, so leaving it out by mistake can't ban for good; null means no end.
-public sealed record BanRequest([property: JsonRequired] DateTimeOffset? Until, string? Reason = null);
+// A DateTime, because it shows a missing time zone; a DateTimeOffset would silently take the backend PC's.
+public sealed record BanRequest(
+    [property: JsonRequired] DateTime? Until,
+    [property: MaxLength(AccountBan.ReasonMaxLength)] string? Reason = null);
 
 public sealed record BanResponse(string CharacterName, DateTimeOffset? Until, string? Reason);

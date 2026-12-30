@@ -160,6 +160,7 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
     [InlineData("""{"until":null,"reason":"\ud800"}""", "body")]
     [InlineData("not json", "body")]
     [InlineData("""{"until":"2026-12-12T12:00:00Z"}""", "until")]
+    [InlineData("""{"until":"2027-01-01T12:00:00"}""", "until")]
     [InlineData("""{"until":"2026-12-12T13:59:59+02:00"}""", "until")]
     [InlineData("""{"until":null,"reason":"a\u0000b"}""", "reason")]
     [InlineData("""{"until":null,"reason":"a\nb"}""", "reason")]
@@ -187,6 +188,21 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
         Assert.Null(await StoredBanAsync(factory, player));
         Assert.Equal(HttpStatusCode.OK, (await BanAsync(client, moderator, player.Character, null, new string('x', 200))).StatusCode);
         Assert.Equal(200, (await StoredBanAsync(factory, player))!.Reason!.Length);
+    }
+
+    [Fact]
+    public async Task An_end_with_another_offset_is_stored_as_the_same_moment()
+    {
+        await using var factory = await StartAsync();
+        var client = factory.CreateClient();
+        var moderator = await NewUserAsync(factory, client, AccountRole.Moderator);
+        var player = await NewUserAsync(factory, client);
+
+        var response = await SendAsync(client, HttpMethod.Put, $"/accounts/bans/{player.Character}", moderator.Token,
+            JsonContent.Create(new { until = "2027-01-01T12:00:00+02:00" }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new DateTimeOffset(2027, 1, 1, 10, 0, 0, TimeSpan.Zero), (await StoredBanAsync(factory, player))!.Until);
     }
 
     [Theory]
@@ -335,7 +351,7 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
         client.PostAsJsonAsync("/auth/dev-login", new DevLoginRequest(name));
 
     private static Task<HttpResponseMessage> BanAsync(HttpClient client, User by, string character, DateTimeOffset? until, string? reason = null) =>
-        SendAsync(client, HttpMethod.Put, $"/accounts/bans/{character}", by.Token, JsonContent.Create(new BanRequest(until, reason)));
+        SendAsync(client, HttpMethod.Put, $"/accounts/bans/{character}", by.Token, JsonContent.Create(new BanRequest(until?.UtcDateTime, reason)));
 
     private static Task<HttpResponseMessage> UnbanAsync(HttpClient client, User by, string character) =>
         SendAsync(client, HttpMethod.Delete, $"/accounts/bans/{character}", by.Token);
