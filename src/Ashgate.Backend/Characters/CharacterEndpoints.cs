@@ -218,11 +218,12 @@ public sealed record CreateCharacterRequest([property: JsonRequired] string Name
 
 // Version changes with every write of the character; progress and skill writes send back the one they read.
 // AdvancedClass is an AdvancedBranch name (BranchA, BranchB) or null; a plain string here since contract v1 shipped it so.
+// AccountId is the owner: a game server compares it with the account its session check returned.
 public sealed record CharacterResponse(
-    Guid Id, string Name, CharacterClass Class, string? AdvancedClass, int Level, long Xp, long Currency, DateTimeOffset CreatedAt, uint Version)
+    Guid Id, Guid AccountId, string Name, CharacterClass Class, string? AdvancedClass, int Level, long Xp, long Currency, DateTimeOffset CreatedAt, uint Version)
 {
     public static CharacterResponse From(Character c) =>
-        new(c.Id, c.Name, c.Class, c.AdvancedClass?.ToString(), c.Level, c.Xp, c.Currency, c.CreatedAt, c.Version);
+        new(c.Id, c.AccountId, c.Name, c.Class, c.AdvancedClass?.ToString(), c.Level, c.Xp, c.Currency, c.CreatedAt, c.Version);
 }
 
 // Every field is required. Numbers in strings are refused by the app's strict JSON number handling (Program.cs).

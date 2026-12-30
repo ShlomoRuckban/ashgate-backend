@@ -29,5 +29,7 @@ The game's design lives in `ashgate-game/docs/design.md`. This file covers only 
 | M7.4 | Game-side client (in `ashgate-game`) |
 | M7.3b | Skill tree and skillbar state (after game M5) |
 | M7.3c | Inventory, equipment, enhancement, runes (after game M6) |
+| BE-1 (M8) | Game servers check a joining player's session; character reads name the owner |
+| BE-3 (M8) | Account bans |
 
-Tasks, dependencies and acceptance criteria: [`plan/M7-backend.md`](plan/M7-backend.md).
+Tasks, dependencies and acceptance criteria: [`plan/M7-backend.md`](plan/M7-backend.md) and [`plan/M8-backend.md`](plan/M8-backend.md).

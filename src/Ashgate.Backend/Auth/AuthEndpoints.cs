@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Ashgate.Backend.Accounts;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -15,6 +16,12 @@ public static class AuthEndpoints
         // The body is read inside the handler, after the Enabled check, so a disabled dev login is a 404 whatever the body.
         auth.MapPost("/dev-login", DevLogin).WithJsonBody<DevLoginRequest>();
         auth.MapPost("/logout", Logout).RequireAuthorization().Produces(StatusCodes.Status401Unauthorized);
+        auth.MapPost("/session-check", CheckSession)
+            .RequireAuthorization(AuthPolicies.GameServer)
+            .WithJsonBody<SessionCheckRequest>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
     // Name-only login for development. The first login creates the account; later logins reuse it.
@@ -99,8 +106,30 @@ public static class AuthEndpoints
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
         return TypedResults.NoContent();
     }
+
+    // Game servers only: whose session a joining player's token is. A bad token is a 404, since a 401 means a bad server key.
+    private static async Task<Results<Ok<SessionCheckResponse>, ValidationProblem, ProblemHttpResult>> CheckSession(
+        HttpRequest http, AshgateDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        if (await JsonBody.ReadAsync<SessionCheckRequest>(http, ct) is not { Token: { } token })
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["body"] = ["Expected a JSON object like {\"token\": \"...\"}."] });
+        }
+        var session = SessionTokens.TryHash(token, out var hash) ? await SessionLookup.FindAsync(db, hash, clock.GetUtcNow(), ct) : null;
+        return session is null
+            ? TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "No such session.",
+                detail: "The session token is malformed, unknown, expired or logged out.")
+            : TypedResults.Ok(new SessionCheckResponse(session.AccountId, session.Name, session.Role));
+    }
 }
 
 public sealed record DevLoginRequest(string? Name);
+
+// A null token passes binding; the handler refuses it.
+public sealed record SessionCheckRequest([property: JsonRequired] string Token);
+
+public sealed record SessionCheckResponse(Guid AccountId, string Name, AccountRole Role);
 
 public sealed record LoginResponse(string Token, DateTimeOffset ExpiresAt, AccountResponse Account);

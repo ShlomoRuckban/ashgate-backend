@@ -1,0 +1,18 @@
+using Ashgate.Backend.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ashgate.Backend.Auth;
+
+public sealed record LiveSession(Guid SessionId, Guid AccountId, string Name, AccountRole Role);
+
+// The one place that decides whether a session token is good, for players' requests and for game servers' session checks.
+public static class SessionLookup
+{
+    // Null for an unknown, expired or revoked session.
+    public static Task<LiveSession?> FindAsync(AshgateDbContext db, byte[] tokenHash, DateTimeOffset now, CancellationToken ct) =>
+        db.Sessions
+            .AsNoTracking()
+            .Where(s => s.TokenHash == tokenHash && s.RevokedAt == null && s.ExpiresAt > now)
+            .Select(s => new LiveSession(s.Id, s.AccountId, s.Account.Name, s.Account.Role))
+            .FirstOrDefaultAsync(ct);
+}

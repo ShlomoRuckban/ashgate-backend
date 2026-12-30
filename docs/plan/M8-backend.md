@@ -1,0 +1,59 @@
+# M8: Backend
+
+Goal: the two backend additions the game's M8 (Online) asked for: a server-side check of a joining player, and account bans. The game's side: `ashgate-game/docs/plan/M8-online.md`, "Backend requests" (BE-1 and BE-3), used by its tasks M8.2f and M8.8c. SR approved building both on 2026-12-30.
+
+Same workflow as M7 (`CLAUDE.md`): one task = one PR into `dev`. Steam login (issue #31) isn't part of this plan.
+
+## Order
+
+```
+BE-1 (#29) ── BE-3 (#30)
+```
+
+BE-3 comes second because a banned account must also be refused by BE-1's check. The task ids are the game plan's.
+
+## BE-1: Player verification for game servers
+
+Issue: #29  
+Depends on: none  
+Gate: none
+
+Today the town checks a joining player by calling the player endpoints with the player's own session token.
+
+Decided (SR, 2026-12-30):
+- The client keeps handing its session token to the game server, and the server asks the backend about it with its server key. There is no separate join ticket and no new client endpoint.
+- A game server may read the account id, name and role for a valid session token, and the owner's account id on character reads. It gets no list or search of accounts.
+
+Endpoints (additive to contract `v1`):
+- `POST /auth/session-check`, game servers only: body `{ "token": "<session token>" }`. Returns 200 with `{ accountId, name, role }`. A token that is malformed, unknown, expired or revoked is a 404 problem, so it can't be mistaken for a refused server key (401). A bad body is a 400 problem. The token goes in the body, never in the URL, and is never logged or echoed.
+- `CharacterResponse` gains `accountId`, the owner. Players see it too, but only on their own characters, where it is their own id.
+
+Acceptance:
+- A server checks a live session token and gets the account's id, name and current role; a role change shows in the next check.
+- Malformed, unknown, expired and logged-out tokens each give 404; a missing or null token, or a bad body, gives 400. No answer contains the token.
+- Without auth or with a wrong server key the check gives 401, with a player session 403; it is server-only in the allowlist test.
+- The check doesn't change the session: the player can still use it afterwards, and its expiry doesn't move.
+- A server's read of a character gives its owner's `accountId`, equal to the one the check gives for the owner's token and different from another player's.
+- The contract is updated, additively.
+
+## BE-3: Account bans
+
+Issue: #30  
+Depends on: BE-1  
+Gate: none
+
+Decided (SR, 2026-12-30):
+- A Moderator's or Admin's own client bans and unbans, with its own session; the backend checks the role. Game servers can't ban. The rule on client writes (`CLAUDE.md`, `backend.md`) gains this write.
+- A Moderator may ban and unban Player accounts only. An Admin may ban and unban any account except an Admin's.
+
+What it covers:
+- A ban is for an account, until a time or for good, with an optional reason, who set it and when.
+- The account is named by one of its characters, because that is the name a Moderator sees in the game, and Moderators can't list accounts.
+- While banned: login is refused, live sessions are refused on every player endpoint, and BE-1's check is refused, each telling a ban apart from a bad session and saying until when. When the ban ends or is lifted, the account can log in again.
+
+Acceptance:
+- A Moderator bans a Player until a time and for good; login, `GET /accounts/me` and the session check refuse it at once, with the end time and the reason.
+- After the end time passes, and after an unban, the account can log in and pass the check again.
+- Role rules: a Player, a Dev and a game server can't ban or unban; a Moderator can't ban or unban a Moderator, Dev or Admin; an Admin can, except an Admin. A refused call changes nothing.
+- Banning again replaces the ban. Unknown character, end time in the past, too long a reason and a bad body each give their own error and change nothing.
+- The new writes are in the client-write allowlist test; the contract is updated.
