@@ -99,7 +99,7 @@ public sealed class SessionCheckTests(PostgresFixture postgres) : IClassFixture<
     [InlineData("""{"token":5}""", "application/json")]
     [InlineData("null", "application/json")]
     [InlineData("not json", "application/json")]
-    [InlineData("""{"token":"x"}""", "text/plain")]
+    [InlineData("""{"token":"recognisable-token"}""", "text/plain")]
     public async Task A_bad_body_returns_a_400_problem(string body, string contentType)
     {
         await using var factory = await StartAsync();
@@ -109,6 +109,7 @@ public sealed class SessionCheckTests(PostgresFixture postgres) : IClassFixture<
         var response = await factory.CreateClient().SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("recognisable-token", await response.Content.ReadAsStringAsync());
         Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").TryGetProperty("body", out _));
     }
 
