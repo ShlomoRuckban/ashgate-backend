@@ -4,10 +4,20 @@ Newest entry on top.
 
 ## Next up
 
-- Every backend task of M7 is merged. The release PR `dev` → `main` (#28, "Release M7: Backend") waits for SR to merge and tag it. M8 comes next; its plan isn't written yet (game repo, M8.0, issue #39, open).
-- Follow-ups carried from M7 into M8: a game server gets no account id in `CharacterResponse`, so it can't yet check that a character belongs to the player who joined (entry below); two game servers can issue the same new item ids from one `GET /items/next-id` (M7.3c entry); `account.createdAt` precision on the first dev login (M7.4 note below); the nullable `AdvancedBranch` component in the contract (M7.3b entry).
+- M7 is released (#28, merged 2026-12-23). M8's two backend additions are in `docs/plan/M8-backend.md`: BE-1 (#29, player verification) and then BE-3 (#30, account bans). Steam login (#31) waits for its own go from SR. A release to `main` with both is SR's to merge.
+- Follow-ups carried from M7: two game servers can issue the same new item ids from one `GET /items/next-id` (M7.3c entry); `account.createdAt` precision on the first dev login (M7.4 note below); the nullable `AdvancedBranch` component in the contract (M7.3b entry).
 - For the game repo: a small PR runs `tools/sync-backend-contract.sh` so its conformance test covers the M7.3c item endpoints (posted on #9). The game's save and load code takes the M7.3c hand-offs (entry below, "For the game").
 - Open for SR on the game repo's Decisions for SR issue (#52): stack sizes don't shrink after launch (undecided), plus the M7.3c working choices phrased so "yes" keeps them.
+
+## 2026-12-30: BE-1 Player verification for game servers
+
+- SR approved building BE-1 (#29) and BE-3 (#30) now, for the game's M8 release. Plan and acceptance criteria: `docs/plan/M8-backend.md`.
+- **SR's decisions (2026-12-30):** the client keeps handing its session token to the game server, which asks the backend about it with its server key; no separate join ticket. A server may read the account id, name and role for a valid token, and the owner's account id on character reads; no list or search of accounts. Accepted cost: a game server still receives a token that can act as the player.
+- `POST /auth/session-check` (game servers only): `{token}` gives `{accountId, name, role}`. Decision: a token that isn't good (malformed, unknown, expired, logged out) is a 404 problem, because 401 already means a refused server key. The token travels in the body, never the URL, and no answer repeats it.
+- `CharacterResponse` has `accountId`. Decision: it's in every read rather than only a server's, so the contract has one shape; a player reads only their own characters, so it shows them their own id.
+- `Auth/SessionLookup.cs` is now the one place that decides whether a session is good, for player requests and the check, so BE-3's ban rule can't cover one and miss the other.
+- For the game (M8.2f): the join message still carries the session token, so its acceptance line "the join message no longer carries the session token" no longer applies. The town makes one session check, then compares `accountId` with the character read's.
+- Checks run: rebuild with 0 warnings, 338 tests passed twice, no `ashgate_test_%` databases left, contract diff only additions. Red-first, each reverted alone and restored: no expiry check, no revoked check, the check opened to players, a bad token answered with 401, and a wrong owner id each fail their own test.
 
 ## 2026-12-23: M7 summary
 

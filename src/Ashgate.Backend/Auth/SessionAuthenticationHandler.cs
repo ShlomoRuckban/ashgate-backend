@@ -2,7 +2,6 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ashgate.Backend.Data;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Ashgate.Backend.Auth;
@@ -38,12 +37,7 @@ public sealed class SessionAuthenticationHandler(
 
         // Resolved here, not in the constructor, so requests without a token, or to endpoints that need no login, never need a connection string.
         var db = Context.RequestServices.GetRequiredService<AshgateDbContext>();
-        var now = clock.GetUtcNow();
-        var session = await db.Sessions
-            .AsNoTracking()
-            .Where(s => s.TokenHash == hash && s.RevokedAt == null && s.ExpiresAt > now)
-            .Select(s => new { s.Id, s.AccountId, s.Account.Role })
-            .FirstOrDefaultAsync(Context.RequestAborted);
+        var session = await SessionLookup.FindAsync(db, hash, clock.GetUtcNow(), Context.RequestAborted);
         if (session is null)
         {
             return AuthenticateResult.Fail("Unknown, expired or revoked session token.");
@@ -53,7 +47,7 @@ public sealed class SessionAuthenticationHandler(
         var identity = new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, session.AccountId.ToString()),
-                new Claim(SessionIdClaim, session.Id.ToString()),
+                new Claim(SessionIdClaim, session.SessionId.ToString()),
                 new Claim(ClaimTypes.Role, session.Role.ToString()),
                 new Claim(AuthPolicies.CallerClaim, AuthPolicies.PlayerCaller),
             ],

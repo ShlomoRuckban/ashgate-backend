@@ -587,6 +587,7 @@ public sealed class GameServerTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal([GameServerAuthenticationHandler.SchemeName], Schemes(root, "/characters/{id}/items", "put"));
         Assert.Equal([SessionAuthenticationHandler.SchemeName, GameServerAuthenticationHandler.SchemeName], Schemes(root, "/characters/{id}/items", "get"));
         Assert.Equal([GameServerAuthenticationHandler.SchemeName], Schemes(root, "/items/next-id", "get"));
+        Assert.Equal([GameServerAuthenticationHandler.SchemeName], Schemes(root, "/auth/session-check", "post"));
         Assert.Equal([SessionAuthenticationHandler.SchemeName, GameServerAuthenticationHandler.SchemeName], Schemes(root, "/characters/{id}", "get"));
         Assert.Equal([SessionAuthenticationHandler.SchemeName], Schemes(root, "/characters/{id}", "delete"));
         Assert.Equal([SessionAuthenticationHandler.SchemeName], Schemes(root, "/characters", "get"));
