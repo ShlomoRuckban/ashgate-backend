@@ -8,6 +8,8 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
 {
     public DbSet<Account> Accounts => Set<Account>();
 
+    public DbSet<AccountBan> AccountBans => Set<AccountBan>();
+
     public DbSet<Session> Sessions => Set<Session>();
 
     public DbSet<Character> Characters => Set<Character>();
@@ -28,6 +30,13 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
             account.Property(a => a.NameKey).HasMaxLength(AccountNames.MaxLength);
             account.HasIndex(a => a.NameKey).IsUnique();
             account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<AccountBan>(ban =>
+        {
+            ban.HasKey(b => b.AccountId);
+            ban.Property(b => b.Reason).HasMaxLength(AccountBan.ReasonMaxLength);
+            ban.HasOne<Account>().WithOne(a => a.Ban).HasForeignKey<AccountBan>(b => b.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Session>(session =>

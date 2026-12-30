@@ -13,4 +13,7 @@ public sealed class Account
     public AccountRole Role { get; set; } = AccountRole.Player;
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    // Null unless loaded with Include. It may have ended: check IsActive.
+    public AccountBan? Ban { get; set; }
 }
