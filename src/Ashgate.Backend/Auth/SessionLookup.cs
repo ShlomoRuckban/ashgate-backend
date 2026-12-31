@@ -16,7 +16,9 @@ public static class SessionLookup
         db.Sessions
             .AsNoTracking()
             .Where(s => s.TokenHash == tokenHash && s.RevokedAt == null && s.ExpiresAt > now)
-            .Select(s => new LiveSession(s.Id, s.AccountId, s.Account.Name, s.Account.Role,
-                db.AccountBans.FirstOrDefault(b => b.AccountId == s.AccountId && b.ClosedAt == null)))
+            // A left join, so the index finds this account's open ban; FirstOrDefault here would read every open ban.
+            .SelectMany(
+                s => db.AccountBans.Where(b => b.AccountId == s.AccountId && b.ClosedAt == null).DefaultIfEmpty(),
+                (s, ban) => new LiveSession(s.Id, s.AccountId, s.Account.Name, s.Account.Role, ban))
             .FirstOrDefaultAsync(ct);
 }

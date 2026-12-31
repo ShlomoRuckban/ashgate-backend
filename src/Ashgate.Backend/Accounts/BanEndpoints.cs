@@ -63,6 +63,8 @@ public static class BanEndpoints
         {
             return refusal!;
         }
+        // Read again under the lock, so a ban that waited for another one isn't dated before it.
+        now = Timestamps.TruncateToMicroseconds(clock.GetUtcNow());
         var bannedBy = SessionAuthenticationHandler.AccountId(http.User);
         if (await AccountBan.FindOpenAsync(db, target.AccountId, ct) is { } replaced)
         {
