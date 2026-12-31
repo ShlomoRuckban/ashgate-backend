@@ -118,6 +118,9 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
         // The third runs out by itself.
         _clock.Advance(TimeSpan.FromHours(2));
         Assert.Equal(HttpStatusCode.NotFound, (await UnbanAsync(client, moderator, player.Character)).StatusCode);
+        await AssertCanPlayAsync(client, player);
+        // A new ban closes the one that ran out.
+        Assert.Equal(HttpStatusCode.OK, (await BanAsync(client, admin, player.Character, null, "Fourth")).StatusCode);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var history = await scope.ServiceProvider.GetRequiredService<AshgateDbContext>().AccountBans.AsNoTracking()
@@ -126,10 +129,10 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
             [
                 ("First", null, admin.AccountId, At(0), At(1), moderator.AccountId),
                 ("Second", At(5), moderator.AccountId, At(1), At(2), admin.AccountId),
-                ("Third", At(3), moderator.AccountId, At(2), null, null),
+                ("Third", At(3), moderator.AccountId, At(2), At(4), admin.AccountId),
+                ("Fourth", null, admin.AccountId, At(4), null, null),
             ],
             history.Select(b => (b.Reason!, b.Until, b.BannedByAccountId, b.CreatedAt, b.ClosedAt, b.ClosedByAccountId)));
-        await AssertCanPlayAsync(client, player);
     }
 
     [Theory]
