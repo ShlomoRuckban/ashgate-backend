@@ -24,7 +24,7 @@ public static class BanEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    // Replaces the account's ban, if it has one.
+    // Closes the account's open ban, if it has one, and opens a new one.
     private static async Task<Results<Ok<BanResponse>, ValidationProblem, ProblemHttpResult>> Ban(
         string characterName, HttpContext http, AshgateDbContext db, TimeProvider clock, ILogger<AccountBan> logger, CancellationToken ct)
     {
@@ -63,19 +63,18 @@ public static class BanEndpoints
         {
             return refusal!;
         }
-        var ban = await db.AccountBans.SingleOrDefaultAsync(b => b.AccountId == target.AccountId, ct);
-        if (ban is null)
+        var bannedBy = SessionAuthenticationHandler.AccountId(http.User);
+        if (await AccountBan.FindOpenAsync(db, target.AccountId, ct) is { } replaced)
         {
-            ban = new AccountBan { AccountId = target.AccountId };
-            db.AccountBans.Add(ban);
+            replaced.ClosedAt = now;
+            replaced.ClosedByAccountId = bannedBy;
+            // Saved before the new row, or the one-open-ban index could refuse it.
+            await db.SaveChangesAsync(ct);
         }
-        ban.Until = until;
-        ban.Reason = reason;
-        ban.BannedByAccountId = SessionAuthenticationHandler.AccountId(http.User);
-        ban.CreatedAt = now;
+        var ban = new AccountBan { AccountId = target.AccountId, Until = until, Reason = reason, BannedByAccountId = bannedBy, CreatedAt = now };
+        db.AccountBans.Add(ban);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        // The table keeps only the latest ban, so the log is the history.
         logger.LogInformation("Account {AccountId} banned until {Until} by account {BannedBy}", ban.AccountId, until?.ToString("O") ?? "it is lifted", ban.BannedByAccountId);
         return TypedResults.Ok(new BanResponse(target.CharacterName, until, reason));
     }
@@ -89,15 +88,17 @@ public static class BanEndpoints
         {
             return refusal!;
         }
-        var ban = await db.AccountBans.SingleOrDefaultAsync(b => b.AccountId == target.AccountId, ct);
-        if (ban is null || !ban.IsActive(clock.GetUtcNow()))
+        var now = Timestamps.TruncateToMicroseconds(clock.GetUtcNow());
+        var ban = await AccountBan.FindOpenAsync(db, target.AccountId, ct);
+        if (ban is null || !ban.IsActive(now))
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not banned.", detail: "The character's account isn't banned.");
         }
-        db.AccountBans.Remove(ban);
+        ban.ClosedAt = now;
+        ban.ClosedByAccountId = SessionAuthenticationHandler.AccountId(http.User);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        logger.LogInformation("Account {AccountId} unbanned by account {UnbannedBy}", target.AccountId, SessionAuthenticationHandler.AccountId(http.User));
+        logger.LogInformation("Account {AccountId} unbanned by account {UnbannedBy}", target.AccountId, ban.ClosedByAccountId);
         return TypedResults.NoContent();
     }
 

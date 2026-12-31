@@ -34,9 +34,10 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
 
         modelBuilder.Entity<AccountBan>(ban =>
         {
-            ban.HasKey(b => b.AccountId);
+            // At most one open ban an account; every session lookup uses it too.
+            ban.HasIndex(b => b.AccountId).IsUnique().HasFilter("\"ClosedAt\" IS NULL");
             ban.Property(b => b.Reason).HasMaxLength(AccountBan.ReasonMaxLength);
-            ban.HasOne<Account>().WithOne(a => a.Ban).HasForeignKey<AccountBan>(b => b.AccountId).OnDelete(DeleteBehavior.Cascade);
+            ban.HasOne<Account>().WithMany().HasForeignKey(b => b.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Session>(session =>

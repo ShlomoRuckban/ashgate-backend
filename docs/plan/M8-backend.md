@@ -52,7 +52,8 @@ What it covers:
 - While banned, login and BE-1's check answer a 403 problem with the end time and the reason, so a ban can't be mistaken for a bad session. Every player endpoint answers 401, as for a revoked session; the login that follows says why. When the ban ends or is lifted, the account can log in again.
 - A banned account can't be made Admin (409, or by the dev login's bootstrap), since nobody can unban an Admin.
 - Known limit: an account is found only by a character it has now. A player who deletes the character first can't be banned by that name (404), and if someone else has taken the freed name, the ban would hit them.
-- Only the latest ban is stored; bans and unbans are also logged with both account ids.
+- Every ban stays stored as the account's ban history (SR, 2026-12-31): who set it, when, until when and why, and when and by whom it was lifted or replaced. At most one ban an account is open. No endpoint reads the history yet.
+- Any Moderator may lift or replace a ban on a Player, also one an Admin set (SR, 2026-12-31).
 
 Endpoints (additive to contract `v1`):
 - `PUT /accounts/bans/{characterName}`: body `{ "until": <time or null>, "reason": <text or null> }`. `until` must be present, with a time zone, and null means for good; `reason` may be left out, at most 200 characters. Returns 200 with `{ characterName, until, reason }`, which tells a Moderator nothing else about the account.
@@ -64,5 +65,6 @@ Acceptance:
 - After the end time passes, and after an unban, the account can log in and pass the check again.
 - Role rules: a Player, a Dev and a game server can't ban or unban; a Moderator can't ban or unban a Moderator, Dev or Admin; an Admin can, except an Admin. A refused call changes nothing.
 - A banned account can't be made Admin, by a role change or by the bootstrap; other role changes still work.
+- A replaced, lifted or run-out ban stays in the history with who set it and who closed it.
 - Banning again replaces the ban. Unknown character, end time not in the future, too long a reason and a bad body each give their own error and change nothing.
 - The new writes are in the client-write allowlist test; the contract is updated.

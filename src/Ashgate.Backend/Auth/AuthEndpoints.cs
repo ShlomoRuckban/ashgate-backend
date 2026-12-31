@@ -48,9 +48,10 @@ public static class AuthEndpoints
 
         var now = clock.GetUtcNow();
         var account = await FindOrCreateAccountAsync(db, request.Name!, now, ct);
-        if (account.Ban?.IsActive(now) ?? false)
+        var openBan = await AccountBan.FindOpenAsync(db, account.Id, ct);
+        if (openBan?.IsActive(now) ?? false)
         {
-            return BannedProblem.For(account.Ban);
+            return BannedProblem.For(openBan);
         }
         if (account.Role != AccountRole.Admin && IsBootstrapAdmin(options.Value, account)
             && await PromoteUnlessBannedAsync(db, account, now, ct) is { } ban)
@@ -86,7 +87,7 @@ public static class AuthEndpoints
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM \"Accounts\" WHERE \"Id\" = {account.Id} FOR UPDATE", ct);
-        var ban = await db.AccountBans.AsNoTracking().SingleOrDefaultAsync(b => b.AccountId == account.Id, ct);
+        var ban = await AccountBan.FindOpenAsync(db, account.Id, ct);
         if (ban?.IsActive(now) ?? false)
         {
             return ban;
@@ -100,7 +101,7 @@ public static class AuthEndpoints
     private static async Task<Account> FindOrCreateAccountAsync(AshgateDbContext db, string name, DateTimeOffset now, CancellationToken ct)
     {
         var key = AccountNames.Key(name);
-        var existing = await db.Accounts.Include(a => a.Ban).SingleOrDefaultAsync(a => a.NameKey == key, ct);
+        var existing = await db.Accounts.SingleOrDefaultAsync(a => a.NameKey == key, ct);
         if (existing is not null)
         {
             return existing;
@@ -117,7 +118,7 @@ public static class AuthEndpoints
         {
             // Another login created the same name first; use that account.
             db.ChangeTracker.Clear();
-            return await db.Accounts.Include(a => a.Ban).SingleAsync(a => a.NameKey == key, ct);
+            return await db.Accounts.SingleAsync(a => a.NameKey == key, ct);
         }
     }
 

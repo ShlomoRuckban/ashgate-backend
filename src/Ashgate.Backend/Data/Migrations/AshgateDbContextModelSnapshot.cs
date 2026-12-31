@@ -57,10 +57,20 @@ namespace Ashgate.Backend.Data.Migrations
 
             modelBuilder.Entity("Ashgate.Backend.Data.AccountBan", b =>
                 {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("BannedByAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ClosedByAccountId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -73,7 +83,11 @@ namespace Ashgate.Backend.Data.Migrations
                     b.Property<DateTimeOffset?>("Until")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("AccountId");
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId")
+                        .IsUnique()
+                        .HasFilter("\"ClosedAt\" IS NULL");
 
                     b.ToTable("AccountBans");
                 });
@@ -347,8 +361,8 @@ namespace Ashgate.Backend.Data.Migrations
             modelBuilder.Entity("Ashgate.Backend.Data.AccountBan", b =>
                 {
                     b.HasOne("Ashgate.Backend.Data.Account", null)
-                        .WithOne("Ban")
-                        .HasForeignKey("Ashgate.Backend.Data.AccountBan", "AccountId")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -400,11 +414,6 @@ namespace Ashgate.Backend.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
-                });
-
-            modelBuilder.Entity("Ashgate.Backend.Data.Account", b =>
-                {
-                    b.Navigation("Ban");
                 });
 #pragma warning restore 612, 618
         }

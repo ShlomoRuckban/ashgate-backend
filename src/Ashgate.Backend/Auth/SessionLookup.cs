@@ -16,6 +16,7 @@ public static class SessionLookup
         db.Sessions
             .AsNoTracking()
             .Where(s => s.TokenHash == tokenHash && s.RevokedAt == null && s.ExpiresAt > now)
-            .Select(s => new LiveSession(s.Id, s.AccountId, s.Account.Name, s.Account.Role, s.Account.Ban))
+            .Select(s => new LiveSession(s.Id, s.AccountId, s.Account.Name, s.Account.Role,
+                db.AccountBans.FirstOrDefault(b => b.AccountId == s.AccountId && b.ClosedAt == null)))
             .FirstOrDefaultAsync(ct);
 }

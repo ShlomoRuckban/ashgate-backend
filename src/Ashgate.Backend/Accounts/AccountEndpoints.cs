@@ -66,7 +66,7 @@ public static class AccountEndpoints
         {
             return TypedResults.Problem("The last Admin can't be demoted.", statusCode: StatusCodes.Status409Conflict);
         }
-        var ban = await db.AccountBans.AsNoTracking().SingleOrDefaultAsync(b => b.AccountId == id, ct);
+        var ban = await AccountBan.FindOpenAsync(db, id, ct);
         if (role == AccountRole.Admin && (ban?.IsActive(clock.GetUtcNow()) ?? false))
         {
             return TypedResults.Problem("A banned account can't become Admin, since nobody can unban an Admin. Unban it first.", statusCode: StatusCodes.Status409Conflict);

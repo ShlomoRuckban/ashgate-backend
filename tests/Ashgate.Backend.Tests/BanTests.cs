@@ -97,6 +97,41 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
         Assert.Equal(admin.AccountId, (await StoredBanAsync(factory, player))!.BannedByAccountId);
     }
 
+    [Fact]
+    public async Task Every_ban_stays_in_the_accounts_history_with_who_set_and_closed_it()
+    {
+        await using var factory = await StartAsync();
+        var client = factory.CreateClient();
+        var moderator = await NewUserAsync(factory, client, AccountRole.Moderator);
+        var admin = await NewUserAsync(factory, client, AccountRole.Admin);
+        var player = await NewUserAsync(factory, client);
+        var start = _clock.GetUtcNow();
+        DateTimeOffset At(int hours) => start.AddHours(hours);
+
+        Assert.Equal(HttpStatusCode.OK, (await BanAsync(client, admin, player.Character, null, "First")).StatusCode);
+        _clock.Advance(TimeSpan.FromHours(1));
+        // A Moderator may also replace and lift a ban an Admin set.
+        Assert.Equal(HttpStatusCode.OK, (await BanAsync(client, moderator, player.Character, At(5), "Second")).StatusCode);
+        _clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(HttpStatusCode.NoContent, (await UnbanAsync(client, admin, player.Character)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await BanAsync(client, moderator, player.Character, At(3), "Third")).StatusCode);
+        // The third runs out by itself.
+        _clock.Advance(TimeSpan.FromHours(2));
+        Assert.Equal(HttpStatusCode.NotFound, (await UnbanAsync(client, moderator, player.Character)).StatusCode);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var history = await scope.ServiceProvider.GetRequiredService<AshgateDbContext>().AccountBans.AsNoTracking()
+            .Where(b => b.AccountId == player.AccountId).OrderBy(b => b.CreatedAt).ToArrayAsync();
+        Assert.Equal(
+            [
+                ("First", null, admin.AccountId, At(0), At(1), moderator.AccountId),
+                ("Second", At(5), moderator.AccountId, At(1), At(2), admin.AccountId),
+                ("Third", At(3), moderator.AccountId, At(2), null, null),
+            ],
+            history.Select(b => (b.Reason!, b.Until, b.BannedByAccountId, b.CreatedAt, b.ClosedAt, b.ClosedByAccountId)));
+        await AssertCanPlayAsync(client, player);
+    }
+
     [Theory]
     [InlineData(AccountRole.Moderator, AccountRole.Moderator, false)]
     [InlineData(AccountRole.Moderator, AccountRole.Dev, false)]
@@ -344,7 +379,8 @@ public sealed class BanTests(PostgresFixture postgres) : IClassFixture<PostgresF
     private static async Task<AccountBan?> StoredBanAsync(BackendFactory factory, User user)
     {
         await using var scope = factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<AshgateDbContext>().AccountBans.AsNoTracking().SingleOrDefaultAsync(b => b.AccountId == user.AccountId);
+        return await scope.ServiceProvider.GetRequiredService<AshgateDbContext>().AccountBans.AsNoTracking()
+            .SingleOrDefaultAsync(b => b.AccountId == user.AccountId && b.ClosedAt == null);
     }
 
     private static Task<HttpResponseMessage> LoginAsync(HttpClient client, string name) =>
