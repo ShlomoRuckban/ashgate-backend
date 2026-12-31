@@ -8,6 +8,8 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
 {
     public DbSet<Account> Accounts => Set<Account>();
 
+    public DbSet<AccountBan> AccountBans => Set<AccountBan>();
+
     public DbSet<Session> Sessions => Set<Session>();
 
     public DbSet<Character> Characters => Set<Character>();
@@ -28,6 +30,14 @@ public sealed class AshgateDbContext(DbContextOptions<AshgateDbContext> options)
             account.Property(a => a.NameKey).HasMaxLength(AccountNames.MaxLength);
             account.HasIndex(a => a.NameKey).IsUnique();
             account.Property(a => a.Role).HasConversion<string>().HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<AccountBan>(ban =>
+        {
+            // At most one open ban an account; every session lookup uses it too.
+            ban.HasIndex(b => b.AccountId).IsUnique().HasFilter("\"ClosedAt\" IS NULL");
+            ban.Property(b => b.Reason).HasMaxLength(AccountBan.ReasonMaxLength);
+            ban.HasOne<Account>().WithMany().HasForeignKey(b => b.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Session>(session =>

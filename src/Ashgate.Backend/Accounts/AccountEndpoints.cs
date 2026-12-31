@@ -38,7 +38,7 @@ public static class AccountEndpoints
 
     // Admin only. The last Admin can't be demoted.
     private static async Task<Results<Ok<AccountResponse>, ValidationProblem, NotFound, ProblemHttpResult>> ChangeRole(
-        Guid id, HttpRequest http, AshgateDbContext db, CancellationToken ct)
+        Guid id, HttpRequest http, AshgateDbContext db, TimeProvider clock, CancellationToken ct)
     {
         if (await JsonBody.ReadAsync<RoleChangeRequest>(http, ct) is not { Role: var role })
         {
@@ -54,7 +54,10 @@ public static class AccountEndpoints
             .SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM \"Accounts\" WHERE \"Role\" = {nameof(AccountRole.Admin)} FOR UPDATE")
             .ToListAsync(ct);
 
-        var account = await db.Accounts.SingleOrDefaultAsync(a => a.Id == id, ct);
+        // Locked too, so a ban can't land between the ban check below and the new role.
+        var account = await db.Accounts
+            .FromSql($"SELECT * FROM \"Accounts\" WHERE \"Id\" = {id} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
         if (account is null)
         {
             return TypedResults.NotFound();
@@ -62,6 +65,11 @@ public static class AccountEndpoints
         if (account.Role == AccountRole.Admin && role != AccountRole.Admin && adminIds.Count <= 1)
         {
             return TypedResults.Problem("The last Admin can't be demoted.", statusCode: StatusCodes.Status409Conflict);
+        }
+        var ban = await AccountBan.FindOpenAsync(db, id, ct);
+        if (role == AccountRole.Admin && (ban?.IsActive(clock.GetUtcNow()) ?? false))
+        {
+            return TypedResults.Problem("A banned account can't become Admin, since nobody can unban an Admin. Unban it first.", statusCode: StatusCodes.Status409Conflict);
         }
 
         account.Role = role;

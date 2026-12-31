@@ -14,18 +14,21 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/auth").WithTags("Auth");
         // The body is read inside the handler, after the Enabled check, so a disabled dev login is a 404 whatever the body.
-        auth.MapPost("/dev-login", DevLogin).WithJsonBody<DevLoginRequest>();
+        auth.MapPost("/dev-login", DevLogin)
+            .WithJsonBody<DevLoginRequest>()
+            .Produces<BannedProblem>(StatusCodes.Status403Forbidden, "application/problem+json");
         auth.MapPost("/logout", Logout).RequireAuthorization().Produces(StatusCodes.Status401Unauthorized);
         auth.MapPost("/session-check", CheckSession)
             .RequireAuthorization(AuthPolicies.GameServer)
             .WithJsonBody<SessionCheckRequest>()
             .Produces(StatusCodes.Status401Unauthorized)
-            .Produces(StatusCodes.Status403Forbidden)
+            .Produces<BannedProblem>(StatusCodes.Status403Forbidden, "application/problem+json")
+            .WithDescription("403 with a body: the account is banned. 403 without a body: the caller isn't a game server.")
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
     // Name-only login for development. The first login creates the account; later logins reuse it.
-    private static async Task<Results<Ok<LoginResponse>, ValidationProblem, NotFound>> DevLogin(
+    private static async Task<Results<Ok<LoginResponse>, ValidationProblem, NotFound, ProblemHttpResult>> DevLogin(
         HttpRequest http, IOptions<AuthOptions> options, AshgateDbContext db, TimeProvider clock, CancellationToken ct)
     {
         if (!options.Value.DevLogin.Enabled)
@@ -45,9 +48,15 @@ public static class AuthEndpoints
 
         var now = clock.GetUtcNow();
         var account = await FindOrCreateAccountAsync(db, request.Name!, now, ct);
-        if (IsBootstrapAdmin(options.Value, account))
+        var openBan = await AccountBan.FindOpenAsync(db, account.Id, ct);
+        if (openBan?.IsActive(now) ?? false)
         {
-            account.Role = AccountRole.Admin;
+            return BannedProblem.For(openBan);
+        }
+        if (account.Role != AccountRole.Admin && IsBootstrapAdmin(options.Value, account)
+            && await PromoteUnlessBannedAsync(db, account, now, ct) is { } ban)
+        {
+            return BannedProblem.For(ban);
         }
 
         // Drops this account's dead sessions so the table doesn't grow with every login.
@@ -72,6 +81,22 @@ public static class AuthEndpoints
     // Applies on every login, so a listed account that was demoted becomes Admin again when it logs in.
     private static bool IsBootstrapAdmin(AuthOptions options, Account account) =>
         (options.BootstrapAdmins ?? []).Any(name => !string.IsNullOrWhiteSpace(name) && AccountNames.Key(name.Trim()) == account.NameKey);
+
+    // Nobody can unban an Admin, so this locks the account like a ban does and checks again: a ban can't land in between.
+    private static async Task<AccountBan?> PromoteUnlessBannedAsync(AshgateDbContext db, Account account, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM \"Accounts\" WHERE \"Id\" = {account.Id} FOR UPDATE", ct);
+        var ban = await AccountBan.FindOpenAsync(db, account.Id, ct);
+        if (ban?.IsActive(now) ?? false)
+        {
+            return ban;
+        }
+        account.Role = AccountRole.Admin;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return null;
+    }
 
     private static async Task<Account> FindOrCreateAccountAsync(AshgateDbContext db, string name, DateTimeOffset now, CancellationToken ct)
     {
@@ -115,7 +140,12 @@ public static class AuthEndpoints
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["body"] = ["Expected a JSON object like {\"token\": \"...\"}."] });
         }
-        var session = SessionTokens.TryHash(token, out var hash) ? await SessionLookup.FindAsync(db, hash, clock.GetUtcNow(), ct) : null;
+        var now = clock.GetUtcNow();
+        var session = SessionTokens.TryHash(token, out var hash) ? await SessionLookup.FindAsync(db, hash, now, ct) : null;
+        if (session is not null && session.IsBanned(now))
+        {
+            return BannedProblem.For(session.Ban!);
+        }
         return session is null
             ? TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,

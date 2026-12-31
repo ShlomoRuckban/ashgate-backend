@@ -37,10 +37,17 @@ public sealed class SessionAuthenticationHandler(
 
         // Resolved here, not in the constructor, so requests without a token, or to endpoints that need no login, never need a connection string.
         var db = Context.RequestServices.GetRequiredService<AshgateDbContext>();
-        var session = await SessionLookup.FindAsync(db, hash, clock.GetUtcNow(), Context.RequestAborted);
+        var now = clock.GetUtcNow();
+        var session = await SessionLookup.FindAsync(db, hash, now, Context.RequestAborted);
         if (session is null)
         {
             return AuthenticateResult.Fail("Unknown, expired or revoked session token.");
+        }
+
+        // A plain 401, like a revoked session; logging in again says why.
+        if (session.IsBanned(now))
+        {
+            return AuthenticateResult.Fail("The account is banned.");
         }
 
         // The role is read on every request, so a role change applies to the account's live sessions at once.

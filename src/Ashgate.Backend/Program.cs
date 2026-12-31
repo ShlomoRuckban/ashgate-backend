@@ -58,6 +58,7 @@ app.MapOpenApi();
 app.MapGet("/health", () => TypedResults.Ok(new HealthResponse("ok", "ashgate-backend")));
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
+app.MapBanEndpoints();
 app.MapCharacterEndpoints();
 app.MapSkillEndpoints();
 app.MapItemEndpoints();

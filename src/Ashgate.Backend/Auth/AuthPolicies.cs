@@ -17,6 +17,11 @@ public static class AuthPolicies
         .RequireRole(nameof(AccountRole.Admin))
         .Build();
 
+    public static readonly AuthorizationPolicy Moderator = new AuthorizationPolicyBuilder(SessionAuthenticationHandler.SchemeName)
+        .RequireAuthenticatedUser()
+        .RequireRole(nameof(AccountRole.Moderator), nameof(AccountRole.Admin))
+        .Build();
+
     // Server only. The session scheme is authenticated too, so a player gets 403 rather than 401.
     public static readonly AuthorizationPolicy GameServer = new AuthorizationPolicyBuilder(
             SessionAuthenticationHandler.SchemeName, GameServerAuthenticationHandler.SchemeName)

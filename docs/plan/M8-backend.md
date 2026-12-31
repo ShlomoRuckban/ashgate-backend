@@ -49,11 +49,22 @@ Decided (SR, 2026-12-30):
 What it covers:
 - A ban is for an account, until a time or for good, with an optional reason, who set it and when.
 - The account is named by one of its characters, because that is the name a Moderator sees in the game, and Moderators can't list accounts.
-- While banned: login is refused, live sessions are refused on every player endpoint, and BE-1's check is refused, each telling a ban apart from a bad session and saying until when. When the ban ends or is lifted, the account can log in again.
+- While banned, login and BE-1's check answer a 403 problem with the end time and the reason, so a ban can't be mistaken for a bad session. Every player endpoint answers 401, as for a revoked session; the login that follows says why. When the ban ends or is lifted, the account can log in again.
+- A banned account can't be made Admin (409, or by the dev login's bootstrap), since nobody can unban an Admin.
+- Known limit: an account is found only by a character it has now. A player who deletes the character first can't be banned by that name (404), and if someone else has taken the freed name, the ban would hit them.
+- Every ban stays stored as the account's ban history (SR, 2026-12-31): who set it, when, until when and why, and when and by whom it was lifted or replaced. At most one ban an account is open. No endpoint reads the history yet.
+- Any Moderator may lift or replace a ban on a Player, also one an Admin set (SR, 2026-12-31).
+
+Endpoints (additive to contract `v1`):
+- `PUT /accounts/bans/{characterName}`: body `{ "until": <time or null>, "reason": <text or null> }`. `until` must be present, with a time zone, and null means for good; `reason` may be left out, at most 200 characters. Returns 200 with `{ characterName, until, reason }`, which tells a Moderator nothing else about the account.
+- `DELETE /accounts/bans/{characterName}`: 204, or a 404 problem when the account isn't banned.
+- `POST /auth/dev-login` and `POST /auth/session-check` gain the 403 problem (`bannedUntil`, `reason`).
 
 Acceptance:
-- A Moderator bans a Player until a time and for good; login, `GET /accounts/me` and the session check refuse it at once, with the end time and the reason.
+- A Moderator bans a Player until a time and for good; login and the session check refuse it at once with the end time and the reason, and `GET /accounts/me` with a live session gives 401.
 - After the end time passes, and after an unban, the account can log in and pass the check again.
 - Role rules: a Player, a Dev and a game server can't ban or unban; a Moderator can't ban or unban a Moderator, Dev or Admin; an Admin can, except an Admin. A refused call changes nothing.
-- Banning again replaces the ban. Unknown character, end time in the past, too long a reason and a bad body each give their own error and change nothing.
+- A banned account can't be made Admin, by a role change or by the bootstrap; other role changes still work.
+- A replaced, lifted or run-out ban stays in the history with who set it and who closed it.
+- Banning again replaces the ban. Unknown character, end time not in the future, too long a reason and a bad body each give their own error and change nothing.
 - The new writes are in the client-write allowlist test; the contract is updated.

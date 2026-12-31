@@ -598,12 +598,14 @@ public sealed class GameServerTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Empty(Schemes(root, "/auth/dev-login", "post"));
     }
 
-    // Client writes allowed by CLAUDE.md "Rules" and docs/plan/M7-backend.md "Client writes". Every other write must be server-only.
+    // Client writes allowed by CLAUDE.md "Rules" and docs/plan/M7-backend.md "Client writes", plus the bans of docs/plan/M8-backend.md. Every other write must be server-only.
     private static readonly HashSet<(string Method, string Path)> ClientWriteAllowlist =
     [
         ("POST", "/auth/dev-login"),
         ("POST", "/auth/logout"),
         ("PUT", "/accounts/{id}/role"),
+        ("PUT", "/accounts/bans/{characterName}"),
+        ("DELETE", "/accounts/bans/{characterName}"),
         ("POST", "/characters"),
         ("DELETE", "/characters/{id}"),
     ];

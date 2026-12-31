@@ -26,7 +26,7 @@ Steam login reuses the session part unchanged. Only the step that decides *which
    - `ticket`: the hex string
    - `identity`: `ashgate-backend`, the same string the client used. Steam then rejects tickets made for another service.
 4. If Steam says the ticket is valid, the response carries the player's SteamID64. If Steam rejects the ticket, the backend returns 401. If Steam can't be reached or times out, it returns 503. It never falls back to dev login.
-5. The backend finds or creates the account for that SteamID64 and returns a session token, exactly like dev login.
+5. The backend finds or creates the account for that SteamID64 and returns a session token, exactly like dev login. That includes the ban check (added 2026-12-30): a banned account gets the same 403 problem with the ban's end and reason, and no session.
 
 The call happens only on the backend, because it needs the secret key. Steam's docs say the call must come from a secure server, never from clients. Tickets are never stored. After a successful login the client cancels its ticket (`CancelAuthTicket`).
 

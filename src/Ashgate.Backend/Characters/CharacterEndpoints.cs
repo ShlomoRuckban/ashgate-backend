@@ -94,8 +94,7 @@ public static class CharacterEndpoints
             NameKey = CharacterNames.Key(request.Name),
             Class = request.Class,
             Level = CharacterLimits.MinLevel,
-            // PostgreSQL keeps microseconds, so the create response matches later reads.
-            CreatedAt = TruncateToMicroseconds(clock.GetUtcNow()),
+            CreatedAt = Timestamps.TruncateToMicroseconds(clock.GetUtcNow()),
         };
         db.Characters.Add(character);
         try
@@ -114,9 +113,6 @@ public static class CharacterEndpoints
 
         return TypedResults.Created($"/characters/{character.Id}", CharacterResponse.From(character));
     }
-
-    private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset time) =>
-        time.AddTicks(-(time.Ticks % TimeSpan.TicksPerMicrosecond));
 
     // A game server reads any character; a player only their own.
     private static async Task<Results<Ok<CharacterResponse>, NotFound>> Get(Guid id, HttpContext http, AshgateDbContext db, CancellationToken ct)
